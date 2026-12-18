@@ -1,0 +1,26 @@
+{
+	"name": "aevora",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Aevora: mundo de fantasía open source de NiniDev20. Prototipo del arco 01: mapa isométrico y un personaje que camina.",
+	"license": "AGPL-3.0-or-later",
+	"type": "module",
+	"packageManager": "bun@1.4.5",
+	"engines": {
+		"node": ">=22"
+	},
+	"scripts": {
+		"dev": "vite",
+		"build": "vite build && bun herramientas/medir.ts",
+		"preview": "vite preview",
+		"check": "tsc --noEmit",
+		"test": "bun test",
+		"deploy": "bun run build && cf deploy build"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.4.5",
+		"cf": "^1.0.0",
+		"typescript": "^5.9.3",
+		"vite": "^7.3.1"
+	}
+}

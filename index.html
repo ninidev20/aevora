@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="theme-color" content="#1d2a33" />
+		<meta name="description" content="Aevora, arco 01: prototipo del mapa. Camina por el pueblo del molino, el mercado, la biblioteca, el faro y la aldea del norte." />
+		<title>Aevora · arco 01 (prototipo)</title>
+		<style>
+			* { box-sizing: border-box; }
+			html, body { margin: 0; height: 100%; overflow: hidden; background: #1d2a33; color: #fff4d6; font: 15px/1.3 system-ui, sans-serif; }
+			#juego { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; cursor: pointer; }
+			header { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 8px; align-items: flex-start; pointer-events: none; }
+			.titulo { background: rgba(20, 28, 34, 0.78); border-radius: 10px; padding: 6px 10px; }
+			.titulo b { display: block; font-size: 16px; letter-spacing: 0.02em; }
+			.titulo span { font-size: 12px; opacity: 0.8; }
+			#posicion { font-variant-numeric: tabular-nums; }
+			#mini { margin-left: auto; width: 100px; height: 120px; border-radius: 8px; border: 2px solid rgba(20, 28, 34, 0.85); pointer-events: auto; cursor: pointer; image-rendering: pixelated; }
+			nav { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 10px max(10px, env(safe-area-inset-bottom)); display: flex; gap: 6px; overflow-x: auto; background: linear-gradient(transparent, rgba(20, 28, 34, 0.85) 40%); scrollbar-width: none; }
+			nav::-webkit-scrollbar { display: none; }
+			nav span { align-self: center; font-size: 13px; opacity: 0.8; white-space: nowrap; }
+			nav button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid rgba(242, 193, 78, 0.6); background: rgba(20, 28, 34, 0.9); color: #fff4d6; font: inherit; font-weight: 600; cursor: pointer; }
+			nav button:active { background: #f2c14e; color: #1d2a33; }
+			noscript { position: fixed; inset: 40% 10% auto; text-align: center; }
+		</style>
+		<script type="module" src="/src/juego/main.ts"></script>
+	</head>
+	<body>
+		<canvas id="juego" aria-label="Mapa de Aevora. Toca una casilla para caminar hasta ella."></canvas>
+		<header>
+			<div class="titulo"><b>Aevora</b><span>Arco 01 · prototipo · <span id="posicion">–</span></span></div>
+			<canvas id="mini" aria-label="Minimapa. Tócalo para caminar hasta ese punto."></canvas>
+		</header>
+		<nav aria-label="Caminar hasta"><span>Ir a</span><div id="lugares" style="display: contents"></div></nav>
+		<noscript>Aevora necesita JavaScript para caminar por el mapa.</noscript>
+	</body>
+</html>
