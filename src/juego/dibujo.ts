@@ -7,6 +7,11 @@ import { orientacionEnPantalla } from '../nucleo/movimiento';
 import type { Punto } from '../nucleo/rutas';
 import { aMundo, aPantalla, MEDIO_ALTO, MEDIO_ANCHO, type Camara } from './iso';
 import type { Lugar } from './lugares';
+import { AJUSTES_SPRITE, Andador, cargarHojaDespues, dibujarPose, hojaLista } from './sprite';
+
+/** La hoja del Viajero (Kinetra). Vite cambia BASE_URL por /aevora/ al compilar. */
+const URL_HOJA = `${import.meta.env.BASE_URL ?? '/aevora/'}sprites/viajero.webp`;
+const andadores = new WeakMap<Caminante, Andador>();
 
 const SUELO: Record<string, [string, string]> = {
 	'.': ['#79a85c', '#73a157'], // hierba
@@ -213,6 +218,32 @@ function puntosDeRuta(ctx: CanvasRenderingContext2D, cam: Camara, c: Caminante) 
 }
 
 function personaje(ctx: CanvasRenderingContext2D, cam: Camara, c: Caminante, e: Escena) {
+	// El andador sigue al caminante desde el primer cuadro, aunque la hoja aún no haya llegado.
+	let andador = andadores.get(c);
+	if (!andador) andadores.set(c, (andador = new Andador(c)));
+	const pose = andador.actualizar(c, e.tiempo);
+	const img = hojaLista();
+	if (!img) {
+		cargarHojaDespues(URL_HOJA);
+		caminanteProvisional(ctx, cam, c, e);
+		return;
+	}
+	const z = cam.zoom;
+	const pie = aPantalla(cam, c.x, c.y); // los pies quedan donde se dibujaba el caminante
+	ctx.fillStyle = 'rgba(0,0,0,0.28)';
+	ctx.beginPath();
+	ctx.ellipse(pie.x, pie.y, 11 * z, 5.5 * z, 0, 0, Math.PI * 2);
+	ctx.fill();
+	const sale = andador.saliente;
+	if (sale) {
+		const t = Math.max(0, sale.resta) / AJUSTES_SPRITE.fundido;
+		dibujarPose(ctx, img, pose, pie.x, pie.y, z, 1 - t * 0.5);
+		dibujarPose(ctx, img, sale.pose, pie.x, pie.y, z, t);
+	} else dibujarPose(ctx, img, pose, pie.x, pie.y, z);
+}
+
+/** El caminante de formas simples: se ve mientras carga la hoja o si no carga. */
+function caminanteProvisional(ctx: CanvasRenderingContext2D, cam: Camara, c: Caminante, e: Escena) {
 	const z = cam.zoom;
 	const pie = aPantalla(cam, c.x, c.y); // el anclaje es el punto de los pies
 	const mira = MIRA[orientacionEnPantalla(c.rumbo)];
