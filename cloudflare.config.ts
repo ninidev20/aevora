@@ -1,6 +1,7 @@
 // Configuración de Cloudflare para el CLI cf. Solo sirve los archivos estáticos de build/: no hay
 // código de servidor ni se guarda nada de quien juega.
-// Workers Builds: comando de build `bun run build`, comando de deploy `bunx cf deploy build`.
+// Workers Builds: comando de build `bun cf build` (Vite con cloudflare() deja la salida en
+// .cloudflare/output), comando de deploy `bunx cf deploy`.
 export default {
 	worker: {
 		name: 'aevora',
