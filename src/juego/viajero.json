@@ -1,0 +1,208 @@
+{
+	"origen": "Kinetra (ninidev20/essia-kinetra), generar.py con herramientas/viajero/rig.json",
+	"celda": [
+		62,
+		106
+	],
+	"ancla": [
+		31.0,
+		95.0
+	],
+	"escalaKinetra": 0.5,
+	"altoFigura": 185,
+	"orden": [
+		"N",
+		"NE",
+		"E",
+		"SE",
+		"S",
+		"SW",
+		"W",
+		"NW"
+	],
+	"estados": {
+		"quieto": {
+			"ms": 200,
+			"direcciones": {
+				"N": {
+					"fila": 0,
+					"avance": [
+						0.0,
+						-0.0
+					]
+				},
+				"NE": {
+					"fila": 1,
+					"avance": [
+						0.0,
+						-0.0
+					]
+				},
+				"E": {
+					"fila": 2,
+					"avance": [
+						0.0,
+						-0.0
+					]
+				},
+				"SE": {
+					"fila": 3,
+					"avance": [
+						0.0,
+						0.0
+					]
+				},
+				"S": {
+					"fila": 4,
+					"avance": [
+						0.0,
+						0.0
+					]
+				},
+				"SW": {
+					"fila": 5,
+					"avance": [
+						-0.0,
+						0.0
+					]
+				},
+				"W": {
+					"fila": 6,
+					"avance": [
+						-0.0,
+						-0.0
+					]
+				},
+				"NW": {
+					"fila": 7,
+					"avance": [
+						-0.0,
+						-0.0
+					]
+				}
+			}
+		},
+		"caminar": {
+			"ms": 100,
+			"direcciones": {
+				"N": {
+					"fila": 8,
+					"avance": [
+						0.0,
+						-5.3742
+					]
+				},
+				"NE": {
+					"fila": 9,
+					"avance": [
+						8.2612,
+						-3.8002
+					]
+				},
+				"E": {
+					"fila": 10,
+					"avance": [
+						11.6831,
+						-0.0
+					]
+				},
+				"SE": {
+					"fila": 11,
+					"avance": [
+						8.2612,
+						3.8002
+					]
+				},
+				"S": {
+					"fila": 12,
+					"avance": [
+						0.0,
+						5.3742
+					]
+				},
+				"SW": {
+					"fila": 13,
+					"avance": [
+						-8.2612,
+						3.8002
+					]
+				},
+				"W": {
+					"fila": 14,
+					"avance": [
+						-11.6831,
+						-0.0
+					]
+				},
+				"NW": {
+					"fila": 15,
+					"avance": [
+						-8.2612,
+						-3.8002
+					]
+				}
+			}
+		},
+		"correr": {
+			"ms": 70,
+			"direcciones": {
+				"N": {
+					"fila": 16,
+					"avance": [
+						0.0,
+						-10.7485
+					]
+				},
+				"NE": {
+					"fila": 17,
+					"avance": [
+						16.5224,
+						-7.6003
+					]
+				},
+				"E": {
+					"fila": 18,
+					"avance": [
+						23.3662,
+						-0.0
+					]
+				},
+				"SE": {
+					"fila": 19,
+					"avance": [
+						16.5224,
+						7.6003
+					]
+				},
+				"S": {
+					"fila": 20,
+					"avance": [
+						0.0,
+						10.7485
+					]
+				},
+				"SW": {
+					"fila": 21,
+					"avance": [
+						-16.5224,
+						7.6003
+					]
+				},
+				"W": {
+					"fila": 22,
+					"avance": [
+						-23.3662,
+						-0.0
+					]
+				},
+				"NW": {
+					"fila": 23,
+					"avance": [
+						-16.5224,
+						-7.6003
+					]
+				}
+			}
+		}
+	}
+}
