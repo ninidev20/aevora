@@ -36,14 +36,14 @@ bun install
 bun run dev      # servidor local en /aevora/
 bun test         # pruebas del núcleo y de las rutas del arco
 bun run check    # tipos
-bun run build    # genera build/aevora/ y mide la primera carga
+bun run build    # cf build: genera .cloudflare/output y build/aevora/, y mide la primera carga
 ```
 
 Las pruebas (`pruebas/`) recorren con el mismo movimiento del juego, a 60 cuadros por segundo, el criterio de aceptación del arco: del inicio al puente, al faro y a la aldea del norte sin misión y sin pisar agua ni muros, y la vuelta por otra ruta (la orilla oeste en lugar del puente del norte). También comprueban que las 54 anclas se alcanzan caminando, que ninguna diagonal corta esquinas, el molino y regreso, y que cambiar de destino a mitad de camino no atraviesa nada. `pruebas/sprite.test.ts` comprueba las vistas, que cada fotograma avanza justo lo que avanza el dibujo, que no se salta fotogramas ni vistas al girar y que al parar queda en reposo mirando hacia donde iba.
 
 ## Publicación
 
-Cloudflare Workers con Workers Builds (sin `deploy.yml`): comando de build `bun run build`, comando de deploy `bunx cf deploy build`. `cloudflare.config.ts` sirve el Worker solo en `ninidev20.dev/aevora` y `ninidev20.dev/aevora/*`.
+Cloudflare Workers con Workers Builds (sin `deploy.yml`): comando de build `bun cf build`, comando de deploy `bunx cf deploy`. El plugin `@cloudflare/vite-plugin` deja la salida en `.cloudflare/output` y `vite.config.ts` pone los archivos bajo `aevora/`, la ruta que pide el navegador; también quedan en `build/aevora/`, así que `bunx cf deploy build` sirve igual. `cloudflare.config.ts` sirve el Worker solo en `ninidev20.dev/aevora` y `ninidev20.dev/aevora/*`.
 
 ## Licencia
 
