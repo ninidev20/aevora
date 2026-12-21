@@ -2,7 +2,7 @@
 
 Mundo de fantasía open source de [NiniDev20](https://ninidev20.dev). Vivirá en **ninidev20.dev/aevora**.
 
-> Estado: prototipo del **arco 01** (etapas 1 y 2 de la guía de diseño). Hay mapa, cámara y un personaje animado en ocho direcciones (el Viajero, hecho con Kinetra). No hay misiones, NPC, combate ni arte final todavía.
+> Estado: prototipo del **arco 01** (etapas 1 y 2 de la guía de diseño). Hay mapa, cámara, un personaje animado en ocho direcciones (el Viajero, hecho con Kinetra) y una vista de prueba de la base B de Arais en la plaza. No hay misiones, NPC, combate ni arte final todavía.
 
 ## Qué se puede hacer
 
@@ -12,6 +12,7 @@ Mundo de fantasía open source de [NiniDev20](https://ninidev20.dev). Vivirá en
 - Botones **Ir a** (Inicio, Molino, Mercado, Puente, Biblioteca, Faro, Aldea del norte) y un minimapa que también se toca. Ir a un lugar es caminar hasta él, nunca teletransporte.
 - Las 54 anclas del arco se ven como estacas. Solo los lugares ya conocidos llevan nombre.
 - El Viajero camina, trota a velocidad de crucero, gira por las ocho vistas y vuelve a reposo mirando hacia donde iba. Los pasos van acompasados con la distancia recorrida, así que los pies no patinan.
+- Selector **Viajero / Base B** arriba a la izquierda. La base B es una vista de prueba: el personaje pasa a ser la base de Arais y aparecen cinco más en la plaza del pueblo (seis en total). Tocar a uno lo selecciona (rombo turquesa bajo los pies) y el suelo lo lleva a él. `?avatar=base-b` abre directo en esa vista. **Viajero** vuelve al personaje animado.
 - Arrastrar mueve la vista; pellizcar o la rueda del ratón hacen zoom. En escritorio, flechas o WASD mueven una casilla.
 
 ## Cómo está hecho
@@ -27,6 +28,15 @@ Mundo de fantasía open source de [NiniDev20](https://ninidev20.dev). Vivirá en
 - `src/juego/sprite.ts` elige la vista por la dirección en pantalla, avanza el fotograma con la distancia recorrida (no con el reloj), cambia a trote desde 1,9 casillas/s y funde reposo y marcha. Los ajustes están en `AJUSTES_SPRITE`.
 - **Un solo sistema de coordenadas**: X crece al este, Y al sur, base cero. Los tramos de 16 × 16 del paquete de diseño no se copian: el mapa entero es la fuente y los tramos se regeneran de él cuando hagan falta.
 
+## La base B (prueba)
+
+- Seis capas de Arais (`arte/base-b/`, lienzo de 330 × 685 con los pies en 165, 640) que se dibujan en el orden de `avatar.json`: brazo derecho, pierna derecha, pierna izquierda, torso, cabeza y brazo izquierdo (izquierda y derecha de quien mira). `herramientas/base-b/convertir.py` las pasa a WebP (unos 30 KiB las seis) en `public/sprites/base-b/`.
+- Escala de `referencias/plaza.png`: la figura mide unos 99 px con zoom 1, como los aldeanos (el Viajero mide 62). Cada capa se dibuja desde (x − 165s, y − 640s) con tamaño (330s, 685s), con s = 101 / 685 × zoom. El ajuste está en `AJUSTES_AVATAR` (`src/juego/avatar.ts`).
+- Es una plantilla estática de tres cuartos: se desliza con el mismo movimiento del Viajero y, para girar, se voltea sobre la vertical de los pies (hacia la derecha de la pantalla, tal cual; hacia la izquierda, reflejada; recto arriba o abajo conserva el lado). Los personajes se ordenan por la posición de los pies junto con casas y estacas.
+- Las capas se piden cuando se elige la base B, con el juego ya andando. Mientras llegan, o si falla alguna, se sigue viendo el Viajero; nunca se dibuja una base a medias.
+- Doce ranuras de equipo (`RANURAS` en `avatar.ts`, según `avatar.json`), separadas de las capas gráficas. Guantes, botas y hombreras son un solo objeto por par. Todavía no hay objetos.
+- Pendiente (siguiente entrega de Arais): reposo, caminar y correr en ocho direcciones, pivotes y solapes de las articulaciones, el resto de vistas, pelo, rasgos y accesorios, y una pechera de prueba antes del catálogo.
+
 ## Desarrollo
 
 Requiere Bun 1.4 o más nuevo (y Node 22 o más nuevo, que usa Vite).
@@ -39,7 +49,7 @@ bun run check    # tipos
 bun run build    # cf build: genera .cloudflare/output y build/aevora/, y mide la primera carga
 ```
 
-Las pruebas (`pruebas/`) recorren con el mismo movimiento del juego, a 60 cuadros por segundo, el criterio de aceptación del arco: del inicio al puente, al faro y a la aldea del norte sin misión y sin pisar agua ni muros, y la vuelta por otra ruta (la orilla oeste en lugar del puente del norte). También comprueban que las 54 anclas se alcanzan caminando, que ninguna diagonal corta esquinas, el molino y regreso, y que cambiar de destino a mitad de camino no atraviesa nada. `pruebas/sprite.test.ts` comprueba las vistas, que cada fotograma avanza justo lo que avanza el dibujo, que no se salta fotogramas ni vistas al girar y que al parar queda en reposo mirando hacia donde iba.
+Las pruebas (`pruebas/`) recorren con el mismo movimiento del juego, a 60 cuadros por segundo, el criterio de aceptación del arco: del inicio al puente, al faro y a la aldea del norte sin misión y sin pisar agua ni muros, y la vuelta por otra ruta (la orilla oeste en lugar del puente del norte). También comprueban que las 54 anclas se alcanzan caminando, que ninguna diagonal corta esquinas, el molino y regreso, y que cambiar de destino a mitad de camino no atraviesa nada. `pruebas/sprite.test.ts` comprueba las vistas, que cada fotograma avanza justo lo que avanza el dibujo, que no se salta fotogramas ni vistas al girar y que al parar queda en reposo mirando hacia donde iba. `pruebas/avatar.test.ts` comprueba las capas y el ancla de la base B, la escala de la plaza, que al voltearse los pies no se mueven, el orden por los pies, la selección por toque, las doce ranuras, la carga en segundo plano con su respaldo y que los seis de la plaza cambian de destino en marcha sin pisar casas.
 
 ## Publicación
 

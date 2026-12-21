@@ -4,13 +4,19 @@
 import datos from '../../datos/mundo-arco-01.json';
 import { Mapa, type Casilla, type DatosMundo } from '../nucleo/mapa';
 import { Caminante } from '../nucleo/movimiento';
-import { dibujar, type Escena } from './dibujo';
-import { aIso, aMundo, type Camara } from './iso';
+import { alCambiarCarga, capasListas, cargarCapasDespues, estadoCapas, personajeEn } from './avatar';
+import { dibujar, fijarMira, miraDe, type Apariencia, type Escena } from './dibujo';
+import { aIso, aMundo, aPantalla, type Camara } from './iso';
 import { lugaresPublicos } from './lugares';
+import { poblarPlaza } from './plaza';
 
 const mapa = new Mapa(datos as unknown as DatosMundo);
 const inicio = mapa.ancla('inicio').tile;
-const caminante = new Caminante(mapa, inicio);
+/** Quien juega. Con la base B se le suman cinco personajes en la plaza y se puede tocar a cualquiera. */
+const principal = new Caminante(mapa, inicio);
+let caminante = principal; // el seleccionado
+const plaza = poblarPlaza(mapa);
+for (const p of plaza) fijarMira(p.caminante, p.mira);
 const lugares = lugaresPublicos(mapa);
 const reducido = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -19,6 +25,7 @@ const ctx = lienzo.getContext('2d', { alpha: false })!;
 const mini = document.querySelector<HTMLCanvasElement>('#mini')!;
 const posicion = document.querySelector<HTMLElement>('#posicion')!;
 const botones = document.querySelector<HTMLElement>('#lugares')!;
+const selector = document.querySelector<HTMLElement>('#avatar')!;
 
 const cam: Camara = { x: 0, y: 0, zoom: 1, ancho: 1, alto: 1 };
 const ZOOM_MIN = 0.45;
@@ -52,6 +59,67 @@ function caminarA(casilla: Casilla) {
 	mirar.x = 0;
 	mirar.y = 0;
 	caminante.irA(casilla);
+}
+
+// --- Avatar: el Viajero animado o la base B (prueba) -----------------------------------------
+const CARPETA_BASE_B = `${import.meta.env.BASE_URL ?? '/aevora/'}sprites/base-b/`;
+const parametros = new URLSearchParams(location.search);
+let apariencia: Apariencia = parametros.get('avatar') === 'base-b' ? 'base-b' : 'viajero';
+
+function personajes(): Caminante[] {
+	return apariencia === 'base-b' ? [principal, ...plaza.map((p) => p.caminante)] : [principal];
+}
+
+function elegirApariencia(a: Apariencia) {
+	apariencia = a;
+	escena.apariencia = a;
+	escena.personajes = personajes();
+	if (a === 'viajero') seleccionar(principal);
+	else cargarCapasDespues(CARPETA_BASE_B);
+	const url = new URL(location.href);
+	if (a === 'base-b') url.searchParams.set('avatar', 'base-b');
+	else url.searchParams.delete('avatar');
+	history.replaceState(null, '', url);
+	pintarSelector();
+}
+
+function seleccionar(c: Caminante) {
+	if (c === caminante) return;
+	caminante = c;
+	escena.caminante = c;
+	mirar.x = 0;
+	mirar.y = 0;
+}
+
+function pintarSelector() {
+	const estado = estadoCapas();
+	for (const b of selector.querySelectorAll<HTMLButtonElement>('button')) {
+		const a = b.dataset.avatar as Apariencia;
+		b.setAttribute('aria-pressed', String(a === apariencia));
+		if (a === 'base-b') {
+			b.textContent = estado === 'esperando' && apariencia === 'base-b' ? 'Base B…' : 'Base B';
+			b.title = estado === 'fallo' ? 'La base B no cargó: se sigue viendo el Viajero. Toca para reintentar.' : 'Vista de prueba: seis personajes en la plaza';
+			b.classList.toggle('fallo', estado === 'fallo');
+		}
+	}
+}
+selector.addEventListener('click', (ev) => {
+	const b = (ev.target as HTMLElement).closest<HTMLButtonElement>('button[data-avatar]');
+	if (b) elegirApariencia(b.dataset.avatar as Apariencia);
+});
+alCambiarCarga(pintarSelector);
+
+/** El personaje bajo un toque, si la base B ya está dibujada. */
+function tocado(sx: number, sy: number): Caminante | null {
+	if (apariencia !== 'base-b' || !capasListas()) return null;
+	const lista = escena.personajes;
+	const i = personajeEn(
+		lista.map((c) => ({ ...aPantalla(cam, c.x, c.y), mundo: c, mira: miraDe(c) })),
+		sx,
+		sy,
+		cam.zoom
+	);
+	return i < 0 ? null : lista[i];
 }
 
 // --- Toque, clic, arrastre y pellizco -------------------------------------------------------
@@ -97,6 +165,11 @@ const soltar = (ev: PointerEvent) => {
 	punteros.delete(ev.pointerId);
 	if (punteros.size < 2) pellizco = null;
 	if (!p || arrastro || ev.type === 'pointercancel') return;
+	const otro = tocado(ev.clientX, ev.clientY);
+	if (otro) {
+		seleccionar(otro);
+		return;
+	}
 	const w = aMundo(cam, ev.clientX, ev.clientY);
 	caminarA([Math.floor(w.x), Math.floor(w.y)]);
 };
@@ -163,6 +236,13 @@ function pintarMini() {
 	mctx.drawImage(base, 0, 0, mini.width, mini.height);
 	mctx.fillStyle = '#f2c14e';
 	for (const l of lugares) mctx.fillRect((l.casilla[0] - 0.5) * s, (l.casilla[1] - 0.5) * s, 2 * s, 2 * s);
+	mctx.fillStyle = '#fff4d6';
+	for (const c of escena.personajes) {
+		if (c === caminante) continue;
+		mctx.beginPath();
+		mctx.arc(c.x * s, c.y * s, 1.4 * s, 0, Math.PI * 2);
+		mctx.fill();
+	}
 	if (caminante.destino) {
 		mctx.strokeStyle = '#fff4d6';
 		mctx.lineWidth = s * 0.8;
@@ -175,7 +255,7 @@ function pintarMini() {
 }
 
 // --- Bucle ------------------------------------------------------------------------------------
-const escena: Escena = { mapa, caminante, lugares, tiempo: 0, movimientoReducido: reducido.matches };
+const escena: Escena = { mapa, caminante, personajes: personajes(), apariencia, lugares, tiempo: 0, movimientoReducido: reducido.matches };
 reducido.addEventListener('change', () => (escena.movimientoReducido = reducido.matches));
 let antes = performance.now();
 let ultimaCasilla = '';
@@ -187,7 +267,7 @@ function cuadro(ahora: number) {
 	escena.tiempo += dt;
 	while (dt > 1e-6) {
 		const paso = Math.min(1 / 60, dt);
-		caminante.avanzar(paso);
+		for (const c of escena.personajes) c.avanzar(paso);
 		dt -= paso;
 	}
 	if (caminante.estado === 'caminando' && !punteros.size) {
@@ -214,7 +294,20 @@ function cuadro(ahora: number) {
 }
 cuadro.prev = 0;
 requestAnimationFrame(cuadro);
+pintarSelector();
+if (apariencia === 'base-b') cargarCapasDespues(CARPETA_BASE_B);
 
 // Señal para la prueba en navegador y para medir el tiempo hasta poder jugar.
-(window as unknown as { aevora: unknown }).aevora = { mapa, caminante, cam, listo: performance.now() };
+(window as unknown as { aevora: unknown }).aevora = {
+	mapa,
+	cam,
+	listo: performance.now(),
+	get caminante() {
+		return caminante;
+	},
+	get personajes() {
+		return escena.personajes;
+	},
+	elegirApariencia
+};
 document.documentElement.dataset.listo = '1';

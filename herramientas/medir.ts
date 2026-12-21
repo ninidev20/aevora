@@ -30,4 +30,4 @@ for (const f of archivos) {
 }
 const primeros = archivos.filter((f) => !despues(f)).length;
 console.log(`Primera carga (ya se puede caminar): ${(crudo / 1024).toFixed(1)} KiB, ${(gz / 1024).toFixed(1)} KiB comprimido, ${primeros} archivos.`);
-console.log(`En segundo plano: ${(tarde / 1024).toFixed(1)} KiB (hoja del personaje), ${archivos.length - primeros} archivos.`);
+console.log(`En segundo plano: ${(tarde / 1024).toFixed(1)} KiB (hoja del Viajero y capas de la base B), ${archivos.length - primeros} archivos.`);
