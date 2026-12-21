@@ -1,11 +1,13 @@
-// Arranque: todo lo jugable viene en este único archivo (mapa incluido, unos KB comprimido), así que
-// se puede caminar apenas carga la página. No hay arte pesado todavía; cuando llegue, entrará en
-// segundo plano sin bloquear.
+// Arranque: todo lo jugable del arco viene en este único archivo (mapa incluido, unos KB
+// comprimido), así que se puede caminar apenas carga la página. El arte (hoja del Viajero, capas de
+// la base B, piezas de la zona de prueba) entra en segundo plano sin bloquear. La zona de prueba
+// «De la fuente al claro» se carga aparte, solo si se abre.
 import datos from '../../datos/mundo-arco-01.json';
 import { Mapa, type Casilla, type DatosMundo } from '../nucleo/mapa';
 import { Caminante } from '../nucleo/movimiento';
 import { alCambiarCarga, capasListas, cargarCapasDespues, estadoCapas, personajeEn } from './avatar';
 import { dibujar, fijarMira, miraDe, type Apariencia, type Escena } from './dibujo';
+import type { EscenaZona } from '../zona/dibujo-zona';
 import { aIso, aMundo, aPantalla, type Camara } from './iso';
 import { lugaresPublicos } from './lugares';
 import { poblarPlaza } from './plaza';
@@ -18,13 +20,51 @@ let caminante = principal; // el seleccionado
 const plaza = poblarPlaza(mapa);
 for (const p of plaza) fijarMira(p.caminante, p.mira);
 const lugares = lugaresPublicos(mapa);
+
+/**
+ * Un mundo donde caminar: el arco 01 o la zona de prueba. Comparten controles, cámara, movimiento
+ * y personaje; cambian el mapa, la altura del suelo, cómo se toca una casilla y el dibujo.
+ */
+interface Mundo {
+	id: 'arco' | 'fuente-claro';
+	mapa: Mapa;
+	principal: Caminante;
+	lugares: readonly { nombre: string; casilla: Casilla }[];
+	/** Altura de los pies en px isométricos (zoom 1). */
+	alza: (c: Caminante) => number;
+	casillaEn: (sx: number, sy: number) => Casilla;
+	destinoPara: (c: Casilla) => Casilla;
+	pintar: () => void;
+	colorMini: (x: number, y: number) => string;
+}
+const ARCO: Mundo = {
+	id: 'arco',
+	mapa,
+	principal,
+	lugares,
+	alza: () => 0,
+	casillaEn: (sx, sy) => {
+		const w = aMundo(cam, sx, sy);
+		return [Math.floor(w.x), Math.floor(w.y)];
+	},
+	destinoPara: (c) => c,
+	pintar: () => dibujar(ctx, cam, escena),
+	colorMini: (x, y) => {
+		const color: Record<string, string> = { '.': '#79a85c', ',': '#b3bd68', ':': '#cfae74', '+': '#bdb6a6', '~': '#3f86b8', '=': '#94704a', '^': '#6e665a' };
+		return mapa.esHuella(x, y) ? '#9b6b4f' : (color[mapa.terreno(x, y)] ?? '#79a85c');
+	}
+};
+let mundo: Mundo = ARCO;
 const reducido = matchMedia('(prefers-reduced-motion: reduce)');
 
 const lienzo = document.querySelector<HTMLCanvasElement>('#juego')!;
 const ctx = lienzo.getContext('2d', { alpha: false })!;
 const mini = document.querySelector<HTMLCanvasElement>('#mini')!;
 const posicion = document.querySelector<HTMLElement>('#posicion')!;
+const donde = document.querySelector<HTMLElement>('#donde')!;
 const botones = document.querySelector<HTMLElement>('#lugares')!;
+const cambioZona = document.querySelector<HTMLButtonElement>('#zona')!;
+const verCasillas = document.querySelector<HTMLButtonElement>('#casillas')!;
 const selector = document.querySelector<HTMLElement>('#avatar')!;
 
 const cam: Camara = { x: 0, y: 0, zoom: 1, ancho: 1, alto: 1 };
@@ -51,22 +91,26 @@ addEventListener('resize', ajustar);
 
 const objetivoCamara = () => {
 	const p = aIso(caminante.x, caminante.y);
-	return { x: p.x + mirar.x, y: p.y - 20 + mirar.y };
+	return { x: p.x + mirar.x, y: p.y - 20 - mundo.alza(caminante) + mirar.y };
 };
 Object.assign(cam, objetivoCamara());
 
 function caminarA(casilla: Casilla) {
 	mirar.x = 0;
 	mirar.y = 0;
-	caminante.irA(casilla);
+	caminante.irA(mundo.destinoPara(casilla));
 }
 
 // --- Avatar: el Viajero animado o la base B (prueba) -----------------------------------------
 const CARPETA_BASE_B = `${import.meta.env.BASE_URL ?? '/aevora/'}sprites/base-b/`;
 const parametros = new URLSearchParams(location.search);
-let apariencia: Apariencia = parametros.get('avatar') === 'base-b' ? 'base-b' : 'viajero';
+/** Se abrió directo en la zona de prueba: hasta que llegue su código no se dibuja el arco. */
+let abriendoZona = parametros.get('zona') === 'fuente-claro';
+// La zona de prueba usa la base B (encargo de Arais), salvo que se pida el Viajero.
+let apariencia: Apariencia = parametros.get('avatar') === 'base-b' || (abriendoZona && parametros.get('avatar') !== 'viajero') ? 'base-b' : 'viajero';
 
 function personajes(): Caminante[] {
+	if (mundo !== ARCO) return [mundo.principal];
 	return apariencia === 'base-b' ? [principal, ...plaza.map((p) => p.caminante)] : [principal];
 }
 
@@ -74,7 +118,7 @@ function elegirApariencia(a: Apariencia) {
 	apariencia = a;
 	escena.apariencia = a;
 	escena.personajes = personajes();
-	if (a === 'viajero') seleccionar(principal);
+	if (a === 'viajero') seleccionar(mundo.principal);
 	else cargarCapasDespues(CARPETA_BASE_B);
 	const url = new URL(location.href);
 	if (a === 'base-b') url.searchParams.set('avatar', 'base-b');
@@ -98,7 +142,7 @@ function pintarSelector() {
 		b.setAttribute('aria-pressed', String(a === apariencia));
 		if (a === 'base-b') {
 			b.textContent = estado === 'esperando' && apariencia === 'base-b' ? 'Base B…' : 'Base B';
-			b.title = estado === 'fallo' ? 'La base B no cargó: se sigue viendo el Viajero. Toca para reintentar.' : 'Vista de prueba: seis personajes en la plaza';
+			b.title = estado === 'fallo' ? 'La base B no cargó: se sigue viendo el Viajero. Toca para reintentar.' : 'Base B de Arais (vista de prueba)';
 			b.classList.toggle('fallo', estado === 'fallo');
 		}
 	}
@@ -111,7 +155,7 @@ alCambiarCarga(pintarSelector);
 
 /** El personaje bajo un toque, si la base B ya está dibujada. */
 function tocado(sx: number, sy: number): Caminante | null {
-	if (apariencia !== 'base-b' || !capasListas()) return null;
+	if (mundo !== ARCO || apariencia !== 'base-b' || !capasListas()) return null;
 	const lista = escena.personajes;
 	const i = personajeEn(
 		lista.map((c) => ({ ...aPantalla(cam, c.x, c.y), mundo: c, mira: miraDe(c) })),
@@ -170,8 +214,7 @@ const soltar = (ev: PointerEvent) => {
 		seleccionar(otro);
 		return;
 	}
-	const w = aMundo(cam, ev.clientX, ev.clientY);
-	caminarA([Math.floor(w.x), Math.floor(w.y)]);
+	caminarA(mundo.casillaEn(ev.clientX, ev.clientY));
 };
 lienzo.addEventListener('pointerup', soltar);
 lienzo.addEventListener('pointercancel', soltar);
@@ -195,47 +238,53 @@ addEventListener('keydown', (ev: KeyboardEvent) => {
 	if (!d) return;
 	ev.preventDefault();
 	const [x, y] = caminante.destino ?? caminante.casilla;
-	if (!mapa.bloqueada(x + d[0], y + d[1])) caminarA([x + d[0], y + d[1]]);
+	if (!mundo.mapa.bloqueada(x + d[0], y + d[1])) caminarA([x + d[0], y + d[1]]);
 });
 
 // --- Botones «Ir a» ---------------------------------------------------------------------------
-for (const l of lugares) {
-	const b = document.createElement('button');
-	b.type = 'button';
-	b.textContent = l.nombre;
-	b.addEventListener('click', () => caminarA(l.casilla));
-	botones.append(b);
+function ponerLugares() {
+	botones.replaceChildren(
+		...mundo.lugares.map((l) => {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.textContent = l.nombre;
+			b.addEventListener('click', () => caminarA(l.casilla));
+			return b;
+		})
+	);
 }
 
-// --- Minimapa (vista desde arriba, se pinta una sola vez) ------------------------------------
+// --- Minimapa (vista desde arriba, se pinta una vez por mundo) -------------------------------
 const ESC = 1.25;
 const base = document.createElement('canvas');
-base.width = mapa.ancho;
-base.height = mapa.alto;
-{
+const mctx = mini.getContext('2d')!;
+function prepararMini() {
+	const m = mundo.mapa;
+	base.width = m.ancho;
+	base.height = m.alto;
 	const b = base.getContext('2d')!;
-	const color: Record<string, string> = { '.': '#79a85c', ',': '#b3bd68', ':': '#cfae74', '+': '#bdb6a6', '~': '#3f86b8', '=': '#94704a', '^': '#6e665a' };
-	for (let y = 0; y < mapa.alto; y++) {
-		for (let x = 0; x < mapa.ancho; x++) {
-			b.fillStyle = mapa.esHuella(x, y) ? '#9b6b4f' : (color[mapa.terreno(x, y)] ?? '#79a85c');
+	for (let y = 0; y < m.alto; y++) {
+		for (let x = 0; x < m.ancho; x++) {
+			b.fillStyle = mundo.colorMini(x, y);
 			b.fillRect(x, y, 1, 1);
 		}
 	}
+	mini.width = Math.round(m.ancho * ESC * dpr);
+	mini.height = Math.round(m.alto * ESC * dpr);
+	mini.style.height = `${Math.round((100 * m.alto) / m.ancho)}px`;
 }
-mini.width = Math.round(mapa.ancho * ESC * dpr);
-mini.height = Math.round(mapa.alto * ESC * dpr);
-const mctx = mini.getContext('2d')!;
 mini.addEventListener('click', (ev) => {
 	const r = mini.getBoundingClientRect();
-	caminarA([Math.floor(((ev.clientX - r.left) / r.width) * mapa.ancho), Math.floor(((ev.clientY - r.top) / r.height) * mapa.alto)]);
+	const m = mundo.mapa;
+	caminarA([Math.floor(((ev.clientX - r.left) / r.width) * m.ancho), Math.floor(((ev.clientY - r.top) / r.height) * m.alto)]);
 });
 
 function pintarMini() {
-	const s = mini.width / mapa.ancho;
+	const s = mini.width / mundo.mapa.ancho;
 	mctx.imageSmoothingEnabled = false;
 	mctx.drawImage(base, 0, 0, mini.width, mini.height);
 	mctx.fillStyle = '#f2c14e';
-	for (const l of lugares) mctx.fillRect((l.casilla[0] - 0.5) * s, (l.casilla[1] - 0.5) * s, 2 * s, 2 * s);
+	for (const l of mundo.lugares) mctx.fillRect((l.casilla[0] - 0.5) * s, (l.casilla[1] - 0.5) * s, 2 * s, 2 * s);
 	mctx.fillStyle = '#fff4d6';
 	for (const c of escena.personajes) {
 		if (c === caminante) continue;
@@ -253,6 +302,68 @@ function pintarMini() {
 	mctx.arc(caminante.x * s, caminante.y * s, 2.2 * s, 0, Math.PI * 2);
 	mctx.fill();
 }
+
+// --- Zona de prueba «De la fuente al claro» (se carga aparte, solo si se abre) ---------------
+const CARPETA_ZONA = `${import.meta.env.BASE_URL ?? '/aevora/'}sprites/fuente-claro/`;
+let zona: Mundo | null = null;
+let escenaZona: EscenaZona | null = null;
+const medicion: { pedida?: number; caminable?: number; primeraTanda?: number; todo?: number; piezas?: unknown } = {};
+
+async function abrirZona(): Promise<Mundo> {
+	if (zona) return zona;
+	medicion.pedida = performance.now();
+	const z = await import('../zona/mundo');
+	const ez: EscenaZona = { mapa: z.mapa, caminante: z.principal, tiempo: 0, apariencia, movimientoReducido: reducido.matches, casillas: false };
+	escenaZona = ez;
+	zona = {
+		id: 'fuente-claro',
+		mapa: z.mapa,
+		principal: z.principal,
+		lugares: z.lugares,
+		alza: (c) => z.alzaDe(c),
+		casillaEn: (sx, sy) => z.casillaEnPantalla(cam, sx, sy),
+		destinoPara: z.destinoPara,
+		pintar: () => {
+			ez.tiempo = escena.tiempo;
+			ez.apariencia = apariencia;
+			ez.movimientoReducido = escena.movimientoReducido;
+			z.dibujarZona(ctx, cam, ez);
+		},
+		colorMini: z.colorMini
+	};
+	medicion.piezas = z.medidas;
+	void z.cargar(CARPETA_ZONA, cam, z.principal.casilla, () => (medicion.primeraTanda ??= performance.now())).then(() => (medicion.todo = performance.now()));
+	return zona;
+}
+
+async function irAMundo(id: Mundo['id']) {
+	const destino = id === 'arco' ? ARCO : await abrirZona();
+	mundo = destino;
+	abriendoZona = false;
+	caminante = destino.principal;
+	escena.caminante = destino === ARCO ? principal : caminante;
+	escena.personajes = personajes();
+	if (destino !== ARCO && apariencia === 'viajero' && !parametros.has('avatar')) elegirApariencia('base-b');
+	mirar.x = 0;
+	mirar.y = 0;
+	Object.assign(cam, objetivoCamara());
+	ponerLugares();
+	prepararMini();
+	cambioZona.textContent = destino === ARCO ? 'Zona: fuente → claro' : 'Volver al arco 01';
+	donde.textContent = destino === ARCO ? 'Arco 01 · prototipo' : 'Zona de prueba';
+	cambioZona.setAttribute('aria-pressed', String(destino !== ARCO));
+	verCasillas.hidden = destino === ARCO;
+	const url = new URL(location.href);
+	if (destino === ARCO) url.searchParams.delete('zona');
+	else url.searchParams.set('zona', 'fuente-claro');
+	history.replaceState(null, '', url);
+}
+cambioZona.addEventListener('click', () => irAMundo(mundo === ARCO ? 'fuente-claro' : 'arco').catch(() => (cambioZona.textContent = 'La zona no cargó: tocar para reintentar')));
+verCasillas.addEventListener('click', () => {
+	if (!escenaZona) return;
+	escenaZona.casillas = !escenaZona.casillas;
+	verCasillas.setAttribute('aria-pressed', String(escenaZona.casillas));
+});
 
 // --- Bucle ------------------------------------------------------------------------------------
 const escena: Escena = { mapa, caminante, personajes: personajes(), apariencia, lugares, tiempo: 0, movimientoReducido: reducido.matches };
@@ -282,7 +393,11 @@ function cuadro(ahora: number) {
 		cam.y += (obj.y - cam.y) * k;
 	}
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-	dibujar(ctx, cam, escena);
+	if (abriendoZona && mundo === ARCO) {
+		ctx.fillStyle = '#1f3a3a';
+		ctx.fillRect(0, 0, cam.ancho, cam.alto);
+	} else mundo.pintar();
+	if (mundo !== ARCO && medicion.pedida !== undefined && medicion.caminable === undefined) medicion.caminable = performance.now();
 	pintarMini();
 	const [cx, cy] = caminante.casilla;
 	const texto = `${cx}, ${cy}`;
@@ -293,6 +408,10 @@ function cuadro(ahora: number) {
 	requestAnimationFrame(cuadro);
 }
 cuadro.prev = 0;
+ponerLugares();
+prepararMini();
+// Si el código de la zona no llega, se queda en el arco (nunca una pantalla vacía).
+if (abriendoZona) irAMundo('fuente-claro').catch(() => (abriendoZona = false));
 requestAnimationFrame(cuadro);
 pintarSelector();
 if (apariencia === 'base-b') cargarCapasDespues(CARPETA_BASE_B);
@@ -308,6 +427,21 @@ if (apariencia === 'base-b') cargarCapasDespues(CARPETA_BASE_B);
 	get personajes() {
 		return escena.personajes;
 	},
-	elegirApariencia
+	get mundo() {
+		return mundo.id;
+	},
+	get mapaActual() {
+		return mundo.mapa;
+	},
+	/** ms desde que empezó a cargar la página: pedida la zona, se puede caminar, primeras piezas, todo. */
+	medicion,
+	elegirApariencia,
+	irAMundo,
+	/** Dónde se ve en pantalla el centro de una casilla del mundo actual (para pruebas). */
+	pantallaDe(x: number, y: number) {
+		const p = aPantalla(cam, x + 0.5, y + 0.5);
+		const falso = { x: x + 0.5, y: y + 0.5 } as Caminante;
+		return { x: p.x, y: p.y - mundo.alza(falso) * cam.zoom };
+	}
 };
 document.documentElement.dataset.listo = '1';

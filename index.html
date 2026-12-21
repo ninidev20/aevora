@@ -25,6 +25,8 @@
 			nav span { align-self: center; font-size: 13px; opacity: 0.8; white-space: nowrap; }
 			nav button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid rgba(242, 193, 78, 0.6); background: rgba(20, 28, 34, 0.9); color: #fff4d6; font: inherit; font-weight: 600; cursor: pointer; }
 			nav button:active { background: #f2c14e; color: #1d2a33; }
+			nav button.prueba { border-color: rgba(127, 245, 228, 0.7); }
+			nav button.prueba[aria-pressed='true'] { background: #7ff5e4; color: #14202a; }
 			noscript { position: fixed; inset: 40% 10% auto; text-align: center; }
 		</style>
 		<script type="module" src="/src/juego/main.ts"></script>
@@ -33,7 +35,7 @@
 		<canvas id="juego" aria-label="Mapa de Aevora. Toca una casilla para caminar hasta ella."></canvas>
 		<header>
 			<div class="titulo">
-				<b>Aevora</b><span>Arco 01 · prototipo · <span id="posicion">–</span></span>
+				<b>Aevora</b><span><span id="donde">Arco 01 · prototipo</span> · <span id="posicion">–</span></span>
 				<div id="avatar" role="group" aria-label="Avatar">
 					<button type="button" data-avatar="viajero" aria-pressed="true">Viajero</button>
 					<button type="button" data-avatar="base-b" aria-pressed="false">Base B</button>
@@ -41,7 +43,7 @@
 			</div>
 			<canvas id="mini" aria-label="Minimapa. Tócalo para caminar hasta ese punto."></canvas>
 		</header>
-		<nav aria-label="Caminar hasta"><span>Ir a</span><div id="lugares" style="display: contents"></div></nav>
+		<nav aria-label="Caminar hasta"><button type="button" id="zona" class="prueba" aria-pressed="false">Zona: fuente → claro</button><button type="button" id="casillas" class="prueba" aria-pressed="false" hidden>Casillas</button><span>Ir a</span><div id="lugares" style="display: contents"></div></nav>
 		<noscript>Aevora necesita JavaScript para caminar por el mapa.</noscript>
 	</body>
 </html>

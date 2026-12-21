@@ -12,6 +12,7 @@ Mundo de fantasía open source de [NiniDev20](https://ninidev20.dev). Vivirá en
 - Botones **Ir a** (Inicio, Molino, Mercado, Puente, Biblioteca, Faro, Aldea del norte) y un minimapa que también se toca. Ir a un lugar es caminar hasta él, nunca teletransporte.
 - Las 54 anclas del arco se ven como estacas. Solo los lugares ya conocidos llevan nombre.
 - El Viajero camina, trota a velocidad de crucero, gira por las ocho vistas y vuelve a reposo mirando hacia donde iba. Los pasos van acompasados con la distancia recorrida, así que los pies no patinan.
+- Botón **Zona: fuente → claro**: la zona de prueba de Arais con alturas, escalera, arroyo y claro de combate (ver abajo).
 - Selector **Viajero / Base B** arriba a la izquierda. La base B es una vista de prueba: el personaje pasa a ser la base de Arais y aparecen cinco más en la plaza del pueblo (seis en total). Tocar a uno lo selecciona (rombo turquesa bajo los pies) y el suelo lo lleva a él. `?avatar=base-b` abre directo en esa vista. **Viajero** vuelve al personaje animado.
 - Arrastrar mueve la vista; pellizcar o la rueda del ratón hacen zoom. En escritorio, flechas o WASD mueven una casilla.
 
@@ -27,6 +28,15 @@ Mundo de fantasía open source de [NiniDev20](https://ninidev20.dev). Vivirá en
 - Kinetra (`ninidev20/essia-kinetra`) arma los ciclos de reposo, caminar y correr en ocho direcciones y los valida. `herramientas/viajero/empaquetar.py` los junta en `public/sprites/viajero.webp` y `src/juego/viajero.json`. Los pasos para regenerarlo están en `herramientas/viajero/LEEME.md`.
 - `src/juego/sprite.ts` elige la vista por la dirección en pantalla, avanza el fotograma con la distancia recorrida (no con el reloj), cambia a trote desde 1,9 casillas/s y funde reposo y marcha. Los ajustes están en `AJUSTES_SPRITE`.
 - **Un solo sistema de coordenadas**: X crece al este, Y al sur, base cero. Los tramos de 16 × 16 del paquete de diseño no se copian: el mapa entero es la fuente y los tramos se regeneran de él cuando hagan falta.
+
+## Zona de prueba «De la fuente al claro»
+
+- Botón **Zona: fuente → claro** abajo a la izquierda (o `?zona=fuente-claro`). **Volver al arco 01** regresa; el mapa de 80 × 96, el Viajero y todo lo demás siguen igual.
+- Plano de 30 × 17 de Arais (`arte/fuente-claro/mapa.json`) con alturas: la plaza arriba (nivel 1), una ladera que solo se baja por la escalera de (11-13, 8), el arroyo que solo se cruza por el puente de (16, 8) y el prado con el claro de combate. `herramientas/fuente-claro/importar.py` lo pasa a `datos/fuente-claro.json` y reduce las 24 piezas a lo que se ve en pantalla (428 KiB en WebP, antes 2,2 MiB).
+- Mismo motor: la zona se convierte al `Mapa` del arco, así que rutas, colisiones, movimiento, cámara y controles son los de siempre. Lo nuevo es la altura (se interpola al bajar la escalera) y el dibujo (`src/zona/`): suelo continuo con parches de Arais, caras de los desniveles, escalera y puente, y props y personaje ordenados por la base de apoyo. Lo que está delante y tapa el pecho del personaje se atenúa.
+- Tocar tiene en cuenta la altura (se elige la casilla de delante hacia atrás). Tocar la casa lleva a su puerta (2, 4). Tocar el arroyo lleva a la orilla.
+- Las casillas no se ven al explorar. En el claro aparecen el alcance (4 pasos cardinales, turquesa) y los obstáculos (rojo). El botón **Casillas** muestra todo el plano, como el visor de Arais.
+- Carga: el código de la zona (unos 5 KiB comprimidos) se pide solo al abrirla y ya se puede caminar; las piezas llegan de a cuatro, primero el suelo y lo que se ve, luego el campo. Con la base B elegida no se pide la hoja del Viajero. `bun run build` imprime las medidas.
 
 ## La base B (prueba)
 
@@ -49,7 +59,7 @@ bun run check    # tipos
 bun run build    # cf build: genera .cloudflare/output y build/aevora/, y mide la primera carga
 ```
 
-Las pruebas (`pruebas/`) recorren con el mismo movimiento del juego, a 60 cuadros por segundo, el criterio de aceptación del arco: del inicio al puente, al faro y a la aldea del norte sin misión y sin pisar agua ni muros, y la vuelta por otra ruta (la orilla oeste en lugar del puente del norte). También comprueban que las 54 anclas se alcanzan caminando, que ninguna diagonal corta esquinas, el molino y regreso, y que cambiar de destino a mitad de camino no atraviesa nada. `pruebas/sprite.test.ts` comprueba las vistas, que cada fotograma avanza justo lo que avanza el dibujo, que no se salta fotogramas ni vistas al girar y que al parar queda en reposo mirando hacia donde iba. `pruebas/avatar.test.ts` comprueba las capas y el ancla de la base B, la escala de la plaza, que al voltearse los pies no se mueven, el orden por los pies, la selección por toque, las doce ranuras, la carga en segundo plano con su respaldo y que los seis de la plaza cambian de destino en marcha sin pisar casas.
+Las pruebas (`pruebas/`) recorren con el mismo movimiento del juego, a 60 cuadros por segundo, el criterio de aceptación del arco: del inicio al puente, al faro y a la aldea del norte sin misión y sin pisar agua ni muros, y la vuelta por otra ruta (la orilla oeste en lugar del puente del norte). También comprueban que las 54 anclas se alcanzan caminando, que ninguna diagonal corta esquinas, el molino y regreso, y que cambiar de destino a mitad de camino no atraviesa nada. `pruebas/sprite.test.ts` comprueba las vistas, que cada fotograma avanza justo lo que avanza el dibujo, que no se salta fotogramas ni vistas al girar y que al parar queda en reposo mirando hacia donde iba. `pruebas/avatar.test.ts` comprueba las capas y el ancla de la base B, la escala de la plaza, que al voltearse los pies no se mueven, el orden por los pies, la selección por toque, las doce ranuras, la carga en segundo plano con su respaldo y que los seis de la plaza cambian de destino en marcha sin pisar casas. `pruebas/zona.test.ts` recorre la zona de prueba: plano y alturas, la ruta de (5, 8) a (23, 8) ida y vuelta por la escalera y el puente, el arroyo, rodear la fuente, la puerta, el alcance del claro, tocar con altura y el orden de carga.
 
 ## Publicación
 

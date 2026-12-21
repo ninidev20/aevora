@@ -8,7 +8,7 @@ import type { Punto } from '../nucleo/rutas';
 import { aMundo, aPantalla, MEDIO_ALTO, MEDIO_ANCHO, type Camara } from './iso';
 import type { Lugar } from './lugares';
 import { AJUSTES_SPRITE, Andador, cargarHojaDespues, dibujarPose, hojaLista, type Vista } from './sprite';
-import { capasListas, dibujarBase, miraPara, profundidad, type Mira } from './avatar';
+import { capasListas, dibujarBase, estadoCapas, miraPara, profundidad, type Mira } from './avatar';
 
 /** La hoja del Viajero (Kinetra). Vite cambia BASE_URL por /aevora/ al compilar. */
 const URL_HOJA = `${import.meta.env.BASE_URL ?? '/aevora/'}sprites/viajero.webp`;
@@ -259,7 +259,21 @@ function seleccion(ctx: CanvasRenderingContext2D, cam: Camara, c: Caminante) {
 	ctx.stroke();
 }
 
-function personaje(ctx: CanvasRenderingContext2D, cam: Camara, c: Caminante, e: Escena) {
+/** Lo que hace falta para dibujar a un personaje (en el arco o en una zona con alturas). */
+export type Pose = Pick<Escena, 'tiempo' | 'apariencia' | 'movimientoReducido'>;
+
+/** Los pies en pantalla, subidos `alza` px isométricos (zoom 1) si el suelo tiene altura. */
+function piesEn(cam: Camara, c: Caminante, alza: number) {
+	const p = aPantalla(cam, c.x, c.y);
+	p.y -= alza * cam.zoom;
+	return p;
+}
+
+/**
+ * Dibuja a un personaje con los pies en su posición: la base B si se eligió y ya cargó; si no, el
+ * Viajero animado o, mientras carga su hoja, el caminante de formas simples.
+ */
+export function personaje(ctx: CanvasRenderingContext2D, cam: Camara, c: Caminante, e: Pose, alza = 0) {
 	// El andador sigue al caminante desde el primer cuadro, aunque la hoja aún no haya llegado.
 	let andador = andadores.get(c);
 	if (!andador) andadores.set(c, (andador = new Andador(c)));
@@ -269,7 +283,7 @@ function personaje(ctx: CanvasRenderingContext2D, cam: Camara, c: Caminante, e: 
 	if (capas) {
 		// Base B: mientras no lleguen sus capas, o si fallan, se sigue dibujando el Viajero.
 		const z = cam.zoom;
-		const pie = aPantalla(cam, c.x, c.y);
+		const pie = piesEn(cam, c, alza);
 		// La sombra crece con la figura (99 px de alto frente a los 62 del Viajero).
 		ctx.fillStyle = 'rgba(0,0,0,0.28)';
 		ctx.beginPath();
@@ -280,12 +294,13 @@ function personaje(ctx: CanvasRenderingContext2D, cam: Camara, c: Caminante, e: 
 	}
 	const img = hojaLista();
 	if (!img) {
-		cargarHojaDespues(URL_HOJA);
-		caminanteProvisional(ctx, cam, c, e);
+		// Con la base B elegida no se pide la hoja del Viajero (162 KiB) salvo que la base falle.
+		if (e.apariencia === 'viajero' || estadoCapas() === 'fallo') cargarHojaDespues(URL_HOJA);
+		caminanteProvisional(ctx, cam, c, e, alza);
 		return;
 	}
 	const z = cam.zoom;
-	const pie = aPantalla(cam, c.x, c.y); // los pies quedan donde se dibujaba el caminante
+	const pie = piesEn(cam, c, alza); // los pies quedan donde se dibujaba el caminante
 	ctx.fillStyle = 'rgba(0,0,0,0.28)';
 	ctx.beginPath();
 	ctx.ellipse(pie.x, pie.y, 11 * z, 5.5 * z, 0, 0, Math.PI * 2);
@@ -299,9 +314,9 @@ function personaje(ctx: CanvasRenderingContext2D, cam: Camara, c: Caminante, e: 
 }
 
 /** El caminante de formas simples: se ve mientras carga la hoja o si no carga. */
-function caminanteProvisional(ctx: CanvasRenderingContext2D, cam: Camara, c: Caminante, e: Escena) {
+function caminanteProvisional(ctx: CanvasRenderingContext2D, cam: Camara, c: Caminante, e: Pose, alza: number) {
 	const z = cam.zoom;
-	const pie = aPantalla(cam, c.x, c.y); // el anclaje es el punto de los pies
+	const pie = piesEn(cam, c, alza); // el anclaje es el punto de los pies
 	const mira = MIRA[orientacionEnPantalla(c.rumbo)];
 	const caminando = c.rapidez > 0.05;
 	const fase = c.recorrido * Math.PI * 1.7;
