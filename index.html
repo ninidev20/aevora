@@ -15,6 +15,10 @@
 			.titulo b { display: block; font-size: 16px; letter-spacing: 0.02em; }
 			.titulo span { font-size: 12px; opacity: 0.8; }
 			#posicion { font-variant-numeric: tabular-nums; }
+			#avatar { display: flex; gap: 4px; margin-top: 6px; pointer-events: auto; }
+			#avatar button { min-height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid rgba(127, 245, 228, 0.55); background: rgba(20, 28, 34, 0.9); color: #fff4d6; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+			#avatar button[aria-pressed='true'] { background: #7ff5e4; color: #14202a; border-color: #7ff5e4; }
+			#avatar button.fallo { border-style: dashed; opacity: 0.75; }
 			#mini { margin-left: auto; width: 100px; height: 120px; border-radius: 8px; border: 2px solid rgba(20, 28, 34, 0.85); pointer-events: auto; cursor: pointer; image-rendering: pixelated; }
 			nav { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 10px max(10px, env(safe-area-inset-bottom)); display: flex; gap: 6px; overflow-x: auto; background: linear-gradient(transparent, rgba(20, 28, 34, 0.85) 40%); scrollbar-width: none; }
 			nav::-webkit-scrollbar { display: none; }
@@ -28,7 +32,13 @@
 	<body>
 		<canvas id="juego" aria-label="Mapa de Aevora. Toca una casilla para caminar hasta ella."></canvas>
 		<header>
-			<div class="titulo"><b>Aevora</b><span>Arco 01 · prototipo · <span id="posicion">–</span></span></div>
+			<div class="titulo">
+				<b>Aevora</b><span>Arco 01 · prototipo · <span id="posicion">–</span></span>
+				<div id="avatar" role="group" aria-label="Avatar">
+					<button type="button" data-avatar="viajero" aria-pressed="true">Viajero</button>
+					<button type="button" data-avatar="base-b" aria-pressed="false">Base B</button>
+				</div>
+			</div>
 			<canvas id="mini" aria-label="Minimapa. Tócalo para caminar hasta ese punto."></canvas>
 		</header>
 		<nav aria-label="Caminar hasta"><span>Ir a</span><div id="lugares" style="display: contents"></div></nav>

@@ -7,11 +7,33 @@ import { orientacionEnPantalla } from '../nucleo/movimiento';
 import type { Punto } from '../nucleo/rutas';
 import { aMundo, aPantalla, MEDIO_ALTO, MEDIO_ANCHO, type Camara } from './iso';
 import type { Lugar } from './lugares';
-import { AJUSTES_SPRITE, Andador, cargarHojaDespues, dibujarPose, hojaLista } from './sprite';
+import { AJUSTES_SPRITE, Andador, cargarHojaDespues, dibujarPose, hojaLista, type Vista } from './sprite';
+import { capasListas, dibujarBase, miraPara, profundidad, type Mira } from './avatar';
 
 /** La hoja del Viajero (Kinetra). Vite cambia BASE_URL por /aevora/ al compilar. */
 const URL_HOJA = `${import.meta.env.BASE_URL ?? '/aevora/'}sprites/viajero.webp`;
 const andadores = new WeakMap<Caminante, Andador>();
+/** Hacia qué lado mira cada personaje con la base B (solo tiene una vista, de tres cuartos). */
+const miradas = new WeakMap<Caminante, { mira: Mira; vista?: Vista }>();
+
+/** El lado al que mira la base B; se actualiza en cada cuadro con el rumbo al caminar. */
+export function miraDe(c: Caminante): Mira {
+	return miradas.get(c)?.mira ?? 1;
+}
+/** Fija el lado inicial (para personajes que empiezan quietos mirando a la izquierda). */
+export function fijarMira(c: Caminante, mira: Mira): void {
+	miradas.set(c, { mira });
+}
+function actualizarMira(c: Caminante): Mira {
+	const previa = miradas.get(c) ?? { mira: 1 as Mira };
+	if (c.estado !== 'caminando' || c.rapidez <= 0.05) return previa.mira;
+	const nueva = miraPara(c.rumbo, previa.mira, previa.vista);
+	miradas.set(c, nueva);
+	return nueva.mira;
+}
+
+/** Cómo se ve quien juega: el Viajero animado o la base B estática (prueba). */
+export type Apariencia = 'viajero' | 'base-b';
 
 const SUELO: Record<string, [string, string]> = {
 	'.': ['#79a85c', '#73a157'], // hierba
@@ -39,7 +61,11 @@ interface Alto {
 
 export interface Escena {
 	mapa: Mapa;
+	/** El personaje seleccionado: el que camina al tocar el suelo y sigue la cámara. */
 	caminante: Caminante;
+	/** Todos los personajes que se dibujan (el seleccionado incluido). */
+	personajes: Caminante[];
+	apariencia: Apariencia;
 	lugares: Lugar[];
 	tiempo: number;
 	movimientoReducido: boolean;
@@ -96,6 +122,7 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 		ctx.stroke();
 	}
 	puntosDeRuta(ctx, cam, caminante);
+	if (e.apariencia === 'base-b' && e.personajes.length > 1) seleccion(ctx, cam, caminante);
 
 	// 3. Anclas (todas visibles, con nombre solo los lugares públicos).
 	const conNombre = new Set(e.lugares.map((l) => `${l.casilla[0]},${l.casilla[1]}`));
@@ -112,8 +139,8 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 		}
 	}
 
-	// 4. Personaje, ordenado por profundidad con cajas y estacas.
-	altos.push({ clave: caminante.x + caminante.y + 0.02, pintar: () => personaje(ctx, cam, caminante, e) });
+	// 4. Personajes, ordenados por la posición de los pies junto con cajas y estacas.
+	for (const c of e.personajes) altos.push({ clave: profundidad(c), pintar: () => personaje(ctx, cam, c, e) });
 	altos.sort((a, b) => a.clave - b.clave);
 	for (const a of altos) a.pintar();
 
@@ -217,11 +244,40 @@ function puntosDeRuta(ctx: CanvasRenderingContext2D, cam: Camara, c: Caminante) 
 	}
 }
 
+/** Rombo turquesa bajo los pies del personaje seleccionado (como en referencias/plaza.png). */
+function seleccion(ctx: CanvasRenderingContext2D, cam: Camara, c: Caminante) {
+	const z = cam.zoom;
+	const p = aPantalla(cam, c.x, c.y);
+	const hw = MEDIO_ANCHO * z * 0.62;
+	const hh = MEDIO_ALTO * z * 0.62;
+	rombo(ctx, p.x, p.y - hh, hw, hh, 0);
+	ctx.strokeStyle = 'rgba(64, 224, 208, 0.35)';
+	ctx.lineWidth = Math.max(4, 6 * z);
+	ctx.stroke();
+	ctx.lineWidth = Math.max(1.5, 2 * z);
+	ctx.strokeStyle = '#7ff5e4';
+	ctx.stroke();
+}
+
 function personaje(ctx: CanvasRenderingContext2D, cam: Camara, c: Caminante, e: Escena) {
 	// El andador sigue al caminante desde el primer cuadro, aunque la hoja aún no haya llegado.
 	let andador = andadores.get(c);
 	if (!andador) andadores.set(c, (andador = new Andador(c)));
 	const pose = andador.actualizar(c, e.tiempo);
+	const mira = actualizarMira(c);
+	const capas = e.apariencia === 'base-b' ? capasListas() : null;
+	if (capas) {
+		// Base B: mientras no lleguen sus capas, o si fallan, se sigue dibujando el Viajero.
+		const z = cam.zoom;
+		const pie = aPantalla(cam, c.x, c.y);
+		// La sombra crece con la figura (99 px de alto frente a los 62 del Viajero).
+		ctx.fillStyle = 'rgba(0,0,0,0.28)';
+		ctx.beginPath();
+		ctx.ellipse(pie.x, pie.y, 16 * z, 7 * z, 0, 0, Math.PI * 2);
+		ctx.fill();
+		dibujarBase(ctx, capas, pie.x, pie.y, z, mira);
+		return;
+	}
 	const img = hojaLista();
 	if (!img) {
 		cargarHojaDespues(URL_HOJA);
