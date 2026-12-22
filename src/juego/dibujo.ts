@@ -45,8 +45,16 @@ const SUELO: Record<string, [string, string]> = {
 	'^': ['#80776a', '#7a7164'] // roca (base)
 };
 
-const ALTO_ROCA = 18;
-const ALTO_CASA = 36;
+const ALTO_ROCA = 26;
+/**
+ * Alto de las huellas en px isométricos a zoom 1, por clase (escala.ts). Con el pueblo de 76 × 76
+ * una persona mide unos 99 px (base B) y los edificios unas 2,4 veces eso; los muros llegan al
+ * pecho y el pozo a la cintura.
+ */
+const ALTO_HUELLA: Record<string, number> = { E: 240, M: 64, P: 44 };
+const ALTO_MAX = 240;
+/** Opacidad de lo que tapa a quien juega (la misma que la zona de prueba). */
+const TRANSPARENTE = 0.42;
 
 /** Vector de pantalla para cada orientación (para la cara del personaje). */
 const MIRA: Record<Orientacion, [number, number]> = {
@@ -79,7 +87,7 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 	ctx.fillRect(0, 0, cam.ancho, cam.alto);
 
 	// Casillas a la vista (con margen para cajas altas).
-	const esquinas = [aMundo(cam, 0, 0), aMundo(cam, cam.ancho, 0), aMundo(cam, 0, cam.alto + ALTO_CASA * cam.zoom * 2), aMundo(cam, cam.ancho, cam.alto + ALTO_CASA * cam.zoom * 2)];
+	const esquinas = [aMundo(cam, 0, 0), aMundo(cam, cam.ancho, 0), aMundo(cam, 0, cam.alto + ALTO_MAX * cam.zoom), aMundo(cam, cam.ancho, cam.alto + ALTO_MAX * cam.zoom)];
 	const x0 = Math.max(0, Math.floor(Math.min(...esquinas.map((p) => p.x))) - 1);
 	const x1 = Math.min(mapa.ancho - 1, Math.ceil(Math.max(...esquinas.map((p) => p.x))) + 1);
 	const y0 = Math.max(0, Math.floor(Math.min(...esquinas.map((p) => p.y))) - 1);
@@ -89,6 +97,14 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 	const hw = MEDIO_ANCHO * z;
 	const hh = MEDIO_ALTO * z;
 	const altos: Alto[] = [];
+	// Lo que queda delante de quien juega y le tapa el cuerpo se dibuja transparente.
+	const pies = aPantalla(cam, caminante.x, caminante.y);
+	const fondo = profundidad(caminante);
+	const tapa = (x: number, y: number, alto: number): boolean => {
+		if (x + y + 1 <= fondo) return false;
+		const n = aPantalla(cam, x, y);
+		return n.x + hw > pies.x - 26 * z && n.x - hw < pies.x + 26 * z && n.y + hh * 2 > pies.y - 104 * z && n.y - alto * z < pies.y;
+	};
 
 	// 1. Suelo plano.
 	for (let y = y0; y <= y1; y++) {
@@ -106,7 +122,11 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 			ctx.fillStyle = color;
 			ctx.fill();
 			if (mapa.esHuella(x, y)) {
-				altos.push({ clave: x + y + 1, pintar: () => caja(ctx, cam, mapa, x, y, ALTO_CASA, '#d9c7a7', '#b49d7b', '#9b6b4f', true) });
+				const tipo = mapa.tipoHuella(x, y);
+				const alto = ALTO_HUELLA[tipo] ?? ALTO_HUELLA.E;
+				const alfa = tapa(x, y, alto) ? TRANSPARENTE : 1;
+				const [cTapa, c1, c2] = tipo === 'E' ? ['#b5704f', '#d9c7a7', '#b49d7b'] : tipo === 'P' ? ['#9fa3a6', '#7f8487', '#6b7073'] : ['#c4b79c', '#a99b7e', '#8f8268'];
+				altos.push({ clave: x + y + 1, pintar: () => caja(ctx, cam, mapa, x, y, alto, cTapa, c1, c2, true, alfa) });
 			} else if (t === '^') {
 				altos.push({ clave: x + y + 1, pintar: () => caja(ctx, cam, mapa, x, y, ALTO_ROCA, '#8d8577', '#6e665a', '#5d564c', false) });
 			}
@@ -173,13 +193,14 @@ function rombo(ctx: CanvasRenderingContext2D, nx: number, ny: number, hw: number
 	ctx.closePath();
 }
 
-function caja(ctx: CanvasRenderingContext2D, cam: Camara, mapa: Mapa, x: number, y: number, alto: number, tapa: string, lado1: string, lado2: string, casa: boolean) {
+function caja(ctx: CanvasRenderingContext2D, cam: Camara, mapa: Mapa, x: number, y: number, alto: number, tapa: string, lado1: string, lado2: string, casa: boolean, alfa = 1) {
 	const z = cam.zoom;
+	ctx.globalAlpha = alfa;
 	const h = alto * z;
 	const hw = MEDIO_ANCHO * z;
 	const hh = MEDIO_ALTO * z;
 	const n = aPantalla(cam, x, y);
-	const mismo = (cx: number, cy: number) => (casa ? mapa.esHuella(cx, cy) : mapa.terreno(cx, cy) === '^' && !mapa.esHuella(cx, cy));
+	const mismo = (cx: number, cy: number) => (casa ? mapa.esHuella(cx, cy) && mapa.tipoHuella(cx, cy) === mapa.tipoHuella(x, y) : mapa.terreno(cx, cy) === '^' && !mapa.esHuella(cx, cy));
 	// Cara sur-oeste (borde y+1): de la esquina oeste a la sur.
 	if (!mismo(x, y + 1)) {
 		ctx.beginPath();
@@ -205,6 +226,7 @@ function caja(ctx: CanvasRenderingContext2D, cam: Camara, mapa: Mapa, x: number,
 	rombo(ctx, n.x, n.y, hw, hh, h);
 	ctx.fillStyle = tapa;
 	ctx.fill();
+	ctx.globalAlpha = 1;
 }
 
 function estaca(ctx: CanvasRenderingContext2D, cam: Camara, x: number, y: number, grande: boolean) {

@@ -6,7 +6,7 @@ import type { Casilla } from '../src/nucleo/mapa';
 import { Caminante } from '../src/nucleo/movimiento';
 import { CLAVE, type Almacen } from '../src/nucleo/guardado';
 import { crearSesion } from '../src/juego/sesion';
-import { anc, mapa } from './apoyo';
+import { anc, mapa, plano } from './apoyo';
 
 class Memoria implements Almacen {
 	datos = new Map<string, string>();
@@ -193,10 +193,25 @@ describe('guardado', () => {
 		const almacen = new Memoria();
 		abrir(almacen).ir(anc('horno'));
 		const g = JSON.parse(almacen.getItem(CLAVE)!);
-		almacen.setItem(CLAVE, JSON.stringify({ ...g, casilla: [30, 80] })); // canal
+		almacen.setItem(CLAVE, JSON.stringify({ ...g, casilla: [...plano(30, 80)] })); // canal
+		expect(mapa.bloqueada(...plano(30, 80))).toBe(true);
 		expect(abrir(almacen).c.casilla).toEqual(anc('inicio'));
 		almacen.setItem(CLAVE, JSON.stringify({ ...g, casilla: [999, 2] }));
 		expect(abrir(almacen).c.casilla).toEqual(anc('inicio'));
+	});
+
+	test('una partida guardada antes de ampliar el pueblo conserva el pan y vuelve al inicio', () => {
+		const almacen = new Memoria();
+		const { s, ir } = abrir(almacen);
+		ir(anc('horno'));
+		s.actuar('Amasar');
+		const g = JSON.parse(almacen.getItem(CLAVE)!);
+		expect(g.mundo).toBe('arco-01×19/6');
+		const { mundo: _, ...vieja } = g;
+		almacen.setItem(CLAVE, JSON.stringify({ ...vieja, casilla: [46, 87] })); // el horno en el plano viejo
+		const otra = abrir(almacen);
+		expect(otra.c.casilla).toEqual(anc('inicio'));
+		expect(otra.s.estado.partida.masa).toBe(1);
 	});
 
 	test('datos que no entiende: los respalda aparte y no borra entradas ajenas', () => {

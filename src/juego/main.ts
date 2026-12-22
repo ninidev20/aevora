@@ -4,6 +4,7 @@
 // «De la fuente al claro» se carga aparte, solo si se abre.
 import datos from '../../datos/mundo-arco-01.json';
 import { Mapa, type Casilla, type DatosMundo } from '../nucleo/mapa';
+import { escalarMundo } from '../nucleo/escala';
 import { Caminante } from '../nucleo/movimiento';
 import { alCambiarCarga, capasListas, cargarCapasDespues, estadoCapas, personajeEn } from './avatar';
 import { dibujar, fijarMira, miraDe, type Apariencia, type Escena } from './dibujo';
@@ -15,7 +16,8 @@ import { adornos } from './adornos';
 import { crearSesion } from './sesion';
 import { almacenDelNavegador } from '../nucleo/guardado';
 
-const mapa = new Mapa(datos as unknown as DatosMundo);
+/** El arco ampliado: el pueblo del molino mide 76 × 76 casillas (escala.ts). */
+const mapa = new Mapa(escalarMundo(datos as unknown as DatosMundo));
 const inicio = mapa.ancla('inicio').tile;
 /**
  * La sesión jugable (horno, investigación, folio y sendero) con su guardado local. Se lee antes del
@@ -89,7 +91,8 @@ function ajustar() {
 	lienzo.width = Math.round(cam.ancho * dpr);
 	lienzo.height = Math.round(cam.alto * dpr);
 	if (!ajustar.hecho) {
-		cam.zoom = Math.max(0.6, Math.min(1.2, Math.min(cam.ancho, cam.alto) / 520));
+		// Más abierta que antes en celular (unas 10 casillas de ancho a 390 px) para ver el pueblo.
+		cam.zoom = Math.max(0.55, Math.min(1.1, Math.min(cam.ancho, cam.alto) / 640));
 		ajustar.hecho = true;
 	}
 }
@@ -276,12 +279,22 @@ function prepararMini() {
 	base.width = m.ancho;
 	base.height = m.alto;
 	const b = base.getContext('2d')!;
+	// Un píxel por casilla con ImageData: el arco ampliado tiene 77 000 casillas.
+	const img = b.createImageData(m.ancho, m.alto);
+	const rgb = new Map<string, number>();
 	for (let y = 0; y < m.alto; y++) {
 		for (let x = 0; x < m.ancho; x++) {
-			b.fillStyle = mundo.colorMini(x, y);
-			b.fillRect(x, y, 1, 1);
+			const c = mundo.colorMini(x, y);
+			let v = rgb.get(c);
+			if (v === undefined) rgb.set(c, (v = parseInt(c.slice(1), 16)));
+			const i = (y * m.ancho + x) * 4;
+			img.data[i] = v >> 16;
+			img.data[i + 1] = (v >> 8) & 255;
+			img.data[i + 2] = v & 255;
+			img.data[i + 3] = 255;
 		}
 	}
+	b.putImageData(img, 0, 0);
 	mini.width = Math.round(m.ancho * ESC * dpr);
 	mini.height = Math.round(m.alto * ESC * dpr);
 	mini.style.height = `${Math.round((100 * m.alto) / m.ancho)}px`;
@@ -294,25 +307,28 @@ mini.addEventListener('click', (ev) => {
 
 function pintarMini() {
 	const s = mini.width / mundo.mapa.ancho;
+	// Tamaño de marcas y puntos: el de una casilla del plano de 80 de ancho, para que no encojan en el
+	// arco ampliado.
+	const u = Math.max(s, mini.width / 80);
 	mctx.imageSmoothingEnabled = false;
 	mctx.drawImage(base, 0, 0, mini.width, mini.height);
 	mctx.fillStyle = '#f2c14e';
-	for (const l of mundo.lugares) mctx.fillRect((l.casilla[0] - 0.5) * s, (l.casilla[1] - 0.5) * s, 2 * s, 2 * s);
+	for (const l of mundo.lugares) mctx.fillRect(l.casilla[0] * s - u, l.casilla[1] * s - u, 2 * u, 2 * u);
 	mctx.fillStyle = '#fff4d6';
 	for (const c of escena.personajes) {
 		if (c === caminante) continue;
 		mctx.beginPath();
-		mctx.arc(c.x * s, c.y * s, 1.4 * s, 0, Math.PI * 2);
+		mctx.arc(c.x * s, c.y * s, 1.4 * u, 0, Math.PI * 2);
 		mctx.fill();
 	}
 	if (caminante.destino) {
 		mctx.strokeStyle = '#fff4d6';
-		mctx.lineWidth = s * 0.8;
-		mctx.strokeRect(caminante.destino[0] * s - s, caminante.destino[1] * s - s, 3 * s, 3 * s);
+		mctx.lineWidth = u * 0.8;
+		mctx.strokeRect(caminante.destino[0] * s - 1.5 * u, caminante.destino[1] * s - 1.5 * u, 3 * u, 3 * u);
 	}
 	mctx.fillStyle = '#e94f37';
 	mctx.beginPath();
-	mctx.arc(caminante.x * s, caminante.y * s, 2.2 * s, 0, Math.PI * 2);
+	mctx.arc(caminante.x * s, caminante.y * s, 2.2 * u, 0, Math.PI * 2);
 	mctx.fill();
 }
 

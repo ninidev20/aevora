@@ -1,18 +1,64 @@
 import { describe, expect, test } from 'bun:test';
-import { mapa } from './apoyo';
+import datos from '../datos/mundo-arco-01.json';
+import { mapa, plano } from './apoyo';
+import { escalarRect, ESCALA } from '../src/nucleo/escala';
 import { buscarRuta, pasoValido } from '../src/nucleo/rutas';
 
 describe('datos del arco 01', () => {
-	test('80 × 96 casillas y 54 anclas', () => {
-		expect(mapa.ancho).toBe(80);
-		expect(mapa.alto).toBe(96);
+	test('el plano de 80 × 96 se amplía a 253 × 304 casillas y conserva las 54 anclas', () => {
+		expect(datos.dimensions).toEqual([80, 96]);
+		expect(mapa.ancho).toBe(253);
+		expect(mapa.alto).toBe(304);
 		expect(mapa.anclas.length).toBe(54);
 	});
 
+	test('el pueblo del molino mide 76 × 76 (24 × 24 en el plano, desde 28,72)', () => {
+		const [x0, y0, x1, y1] = escalarRect(28, 72, 28 + 23, 72 + 23);
+		expect(x1 - x0 + 1).toBe(76);
+		expect(y1 - y0 + 1).toBe(76);
+		expect(ESCALA * 24).toBeCloseTo(76);
+	});
+
+	test('cada casilla del plano es un bloque de 3 o 4 casillas del mismo terreno y colisión', () => {
+		const d = datos as { terrain: string[]; collisionGrid: string[] };
+		for (let y = 0; y < 96; y++) {
+			for (let x = 0; x < 80; x++) {
+				const [a0, b0, a1, b1] = escalarRect(x, y, x, y);
+				expect(a1 - a0 + 1 >= 3 && a1 - a0 + 1 <= 4).toBe(true);
+				const bloquea = d.collisionGrid[y][x] === '#' || '~^'.includes(d.terrain[y][x]);
+				for (const [X, Y] of [[a0, b0], [a1, b1], [a0, b1], [a1, b0]]) {
+					expect(mapa.terreno(X, Y)).toBe(d.terrain[y][x]);
+					expect(mapa.bloqueada(X, Y)).toBe(bloquea);
+				}
+			}
+		}
+	});
+
+	test('cada ancla queda en el centro de su bloque, y los bloques no se pisan', () => {
+		const vistos = new Set<string>();
+		for (const a of mapa.anclas) {
+			const [x0, y0, x1, y1] = a.area!;
+			expect(mapa.enAncla(a, a.tile[0], a.tile[1])).toBe(true);
+			for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+				const k = `${x},${y}`;
+				expect(vistos.has(k)).toBe(false);
+				vistos.add(k);
+			}
+		}
+		expect(mapa.ancla('horno').tile).toEqual([...plano(46, 87)]);
+	});
+
+	test('huellas: el pozo es pieza pequeña, los muros del pueblo son muros y el molino es edificio', () => {
+		expect(mapa.tipoHuella(...plano(40, 86))).toBe('P');
+		expect(mapa.tipoHuella(...plano(42, 78))).toBe('M');
+		expect(mapa.tipoHuella(...plano(33, 81))).toBe('E');
+		expect(mapa.tipoHuella(...plano(39, 94))).toBe('');
+	});
+
 	test('agua y roca bloquean; puentes y sendero no', () => {
-		expect(mapa.bloqueada(34, 0)).toBe(true); // canal ~
-		expect(mapa.bloqueada(5, 10)).toBe(true); // roca ^
-		expect(mapa.bloqueada(31, 62)).toBe(false); // puente =
+		expect(mapa.bloqueada(...plano(34, 0))).toBe(true); // canal ~
+		expect(mapa.bloqueada(...plano(5, 10))).toBe(true); // roca ^
+		expect(mapa.bloqueada(...plano(31, 62))).toBe(false); // puente =
 		expect(mapa.bloqueada(-1, 5)).toBe(true); // fuera del mapa
 	});
 

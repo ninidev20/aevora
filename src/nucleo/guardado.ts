@@ -5,6 +5,7 @@
 // No toca otras entradas: si encuentra datos que no entiende, los copia aparte antes de escribir.
 import type { Casilla, Mapa } from './mapa';
 import { esFormula } from './folio';
+import { MUNDO_ESCALA } from './escala';
 import { nueva, validar, type Partida } from './partida';
 
 export const CLAVE = 'aevora.partida';
@@ -58,7 +59,10 @@ export function cargar(almacen: Almacen | null, mapa: Mapa, inicio: Casilla): Gu
 	}
 	const partida = validar(x.partida);
 	const formulas = Array.isArray(x.formulas) ? [...new Set(x.formulas.filter(esFormula))] : [];
-	const casilla = casillaValida(mapa, x.casilla) ? ([x.casilla[0], x.casilla[1]] as Casilla) : inicio;
+	// Una posición guardada con otra escala del mundo (o sin escala) no se usa: se vuelve al inicio
+	// y se conserva todo lo demás de la partida.
+	const mismaEscala = x.mundo === MUNDO_ESCALA;
+	const casilla = mismaEscala && casillaValida(mapa, x.casilla) ? ([x.casilla[0], x.casilla[1]] as Casilla) : inicio;
 	return { partida, casilla, formulas, nueva: false, aviso: null, temporal: false };
 }
 
@@ -78,7 +82,7 @@ export function guardar(almacen: Almacen | null, datos: { partida: Partida; casi
 	try {
 		almacen.setItem(
 			CLAVE,
-			JSON.stringify({ formato: FORMATO, v: VERSION, fecha: fecha.toISOString(), casilla: [datos.casilla[0], datos.casilla[1]], partida: datos.partida, formulas: datos.formulas })
+			JSON.stringify({ formato: FORMATO, v: VERSION, fecha: fecha.toISOString(), mundo: MUNDO_ESCALA, casilla: [datos.casilla[0], datos.casilla[1]], partida: datos.partida, formulas: datos.formulas })
 		);
 		return true;
 	} catch {

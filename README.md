@@ -6,7 +6,7 @@ Mundo de fantasía open source de [NiniDev20](https://ninidev20.dev). Vivirá en
 
 ## Qué se puede hacer
 
-- Abrir el mapa del arco 01 (80 × 96 casillas) en vista isométrica continua, sin cambios de pantalla: el pueblo del molino, los caminos, el mercado, la biblioteca, el faro y la aldea del norte son un solo mundo.
+- Abrir el mapa del arco 01 en vista isométrica continua. El plano de Arais mide 80 × 96 casillas y el juego lo amplía al cargar a 253 × 304 para que el pueblo del molino mida 76 × 76 (antes 24 × 24) y las casas queden a escala de la gente (`src/nucleo/escala.ts`, ADR 0003). Todo va sin cambios de pantalla: el pueblo del molino, los caminos, el mercado, la biblioteca, el faro y la aldea del norte son un solo mundo.
 - Tocar o hacer clic en una casilla para caminar hasta ella. El personaje acelera, frena antes de llegar, afloja en las curvas y gira suave por ocho orientaciones. No cruza agua (`~`), roca (`^`) ni casas, y las diagonales no cortan esquinas bloqueadas.
 - Tocar sobre el agua o una casa lleva a la orilla libre más cercana.
 - Botones **Ir a** (Inicio, Molino, Mercado, Puente, Biblioteca, Faro, Aldea del norte) y un minimapa que también se toca. Ir a un lugar es caminar hasta él, nunca teletransporte.
@@ -35,7 +35,7 @@ Propuesta de Arais (paquete «Aevora-Primera-Jugable»), integrada en el mapa de
 - **Núcleo sin pantalla** (`src/nucleo/`): `mapa.ts` lee `datos/mundo-arco-01.json` (formato `aevora.arc-blockout.v1`), `rutas.ts` busca rutas con A* en ocho direcciones y las suaviza respetando el radio del cuerpo, y `movimiento.ts` mueve al caminante sobre esa ruta. La posición siempre está sobre la ruta validada, así que ni la inercia lo mete en el agua.
 - **Sesión jugable**: `src/nucleo/partida.ts` (reglas de la propuesta de Arais, sin pantalla), `src/nucleo/folio.ts` (el banco de ensayo), `src/nucleo/guardado.ts`, `src/juego/sesion.ts` (proximidad, paneles y guardado, sin DOM) y `src/juego/adornos.ts` (señales y huellas en el mundo). La interfaz está en `src/interfaz/` (Svelte 5).
 - **Dibujo provisional** (`src/juego/`) en canvas 2D: colores planos por terreno y cajas para casas y roca. El arte final cambiará el recurso de cada ID de terreno, no su posición ni su colisión. El personaje es una hoja de Kinetra que se dibuja en `dibujo.ts` (con `sprite.ts`) sin tocar el movimiento.
-- **Carga instantánea**: un solo archivo de JavaScript con el mapa incluido. La primera carga pesa unos 11 KiB comprimidos; `bun run build` imprime la medida. La hoja del Viajero (unos 160 KiB) se pide después, cuando ya se puede caminar; mientras llega, o si falla, se dibuja el caminante de formas simples.
+- **Carga instantánea**: un solo archivo de JavaScript con el mapa incluido. La primera carga pesa unos 22 KiB comprimidos (con la sesión jugable; el mapa ampliado se arma al cargar, no se descarga); `bun run build` imprime la medida. La hoja del Viajero (unos 160 KiB) se pide después, cuando ya se puede caminar; mientras llega, o si falla, se dibuja el caminante de formas simples.
 
 ## El Viajero (personaje animado)
 

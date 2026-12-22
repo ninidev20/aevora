@@ -1,16 +1,21 @@
 import datos from '../datos/mundo-arco-01.json';
 import { Mapa, type DatosMundo, type Casilla } from '../src/nucleo/mapa';
+import { escalarCasilla, escalarMundo, escalarRect } from '../src/nucleo/escala';
 import { Caminante } from '../src/nucleo/movimiento';
 import { chocaCirculo, RADIO } from '../src/nucleo/rutas';
 
-export const mapa = new Mapa(datos as unknown as DatosMundo);
+/** El arco como lo ve el juego: ampliado (pueblo de 76 × 76). */
+export const mapa = new Mapa(escalarMundo(datos as unknown as DatosMundo));
+/** Casilla del plano de Arais (80 × 96) llevada al mundo ampliado. */
+export const plano = (x: number, y: number): Casilla => escalarCasilla([x, y]);
+export { escalarRect };
 export const anc = (id: string): Casilla => mapa.ancla(id).tile;
 
 /** Lugares del criterio de aceptación de Arais. */
 export const LUGARES = {
 	inicio: anc('inicio'),
 	/** Centro del puente principal (casillas '=' en x 30-33, y 61-63). */
-	puente: [31, 62] as Casilla,
+	puente: plano(31, 62),
 	faro: anc('faro_entrada'),
 	/** La aldea del norte, al oeste del canal. */
 	aldea: anc('salia'),
@@ -57,6 +62,8 @@ export function caminar(c: Caminante, meta: Casilla, limite = 240): Recorrido {
 	};
 }
 
-/** ¿El recorrido pasa por alguna casilla del rectángulo [x0..x1]×[y0..y1]? */
-export const pasaPor = (r: Recorrido, x0: number, y0: number, x1: number, y1: number) =>
-	r.casillas.some(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+/** ¿El recorrido pasa por alguna casilla del rectángulo [x0..x1]×[y0..y1] del plano de Arais? */
+export const pasaPor = (r: Recorrido, x0: number, y0: number, x1: number, y1: number) => {
+	const [a0, b0, a1, b1] = escalarRect(x0, y0, x1, y1);
+	return r.casillas.some(([x, y]) => x >= a0 && x <= a1 && y >= b0 && y <= b1);
+};

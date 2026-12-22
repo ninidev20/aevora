@@ -9,7 +9,7 @@ import {
 import { anguloEnPantalla, HOJA, AJUSTES_SPRITE } from '../src/juego/sprite';
 import { aIso } from '../src/juego/iso';
 import { PUESTOS_PLAZA, poblarPlaza } from '../src/juego/plaza';
-import { caminar, mapa } from './apoyo';
+import { caminar, mapa, plano } from './apoyo';
 
 describe('Base B', () => {
 	test('seis capas en el orden de avatar.json, lienzo de 330 × 685 y pies en (165, 640)', () => {
@@ -73,12 +73,12 @@ describe('Base B', () => {
 	});
 
 	test('al caminar de ida y vuelta se voltea, y en el borde no parpadea', () => {
-		const c = new Caminante(mapa, [38, 89]);
+		const c = new Caminante(mapa, plano(38, 89));
 		let mira: Mira = 1;
 		let vista: ReturnType<typeof miraPara>['vista'] | undefined;
 		const lados = new Set<Mira>();
 		let cambios = 0;
-		for (const meta of [[44, 89], [36, 89], [44, 90]] as const) {
+		for (const meta of [plano(44, 89), plano(36, 89), plano(44, 90)]) {
 			c.irA(meta);
 			for (let i = 0; i < 600 && c.estado === 'caminando'; i++) {
 				c.avanzar(1 / 60);
@@ -165,18 +165,19 @@ describe('Plaza de prueba', () => {
 			expect(mapa.bloqueada(p.casilla[0], p.casilla[1])).toBe(false);
 			expect(mapa.terreno(p.casilla[0], p.casilla[1])).toBe('+');
 		}
-		// Uno detrás de la casa y otro delante, para revisar la oclusión.
-		expect(mapa.esHuella(40, 86)).toBe(true);
-		expect(PUESTOS_PLAZA.some((p) => p.casilla[0] === 40 && p.casilla[1] === 85)).toBe(true);
+		// Uno detrás del pozo y otro delante, para revisar la oclusión.
+		expect(mapa.esHuella(...plano(40, 86))).toBe(true);
+		const [dx, dy] = plano(40, 85);
+		expect(PUESTOS_PLAZA.some((p) => p.casilla[0] === dx && p.casilla[1] === dy)).toBe(true);
 	});
 
 	test('cualquiera de los seis cambia de destino en marcha sin pisar casa ni agua', () => {
 		const seis = [new Caminante(mapa, mapa.ancla('inicio').tile), ...poblarPlaza(mapa).map((g) => g.caminante)];
 		for (const c of seis) {
-			c.irA([44, 85]);
+			c.irA(plano(44, 85));
 			for (let i = 0; i < 40; i++) c.avanzar(1 / 60);
 			expect(c.estado).toBe('caminando');
-			const r = caminar(c, [36, 90]); // nuevo destino a media marcha
+			const r = caminar(c, plano(36, 90)); // nuevo destino a media marcha
 			expect(r.llego).toBe(true);
 			expect(r.pisoBloqueado).toBe(false);
 			expect(r.saltoMaximo).toBeLessThan(0.2);
