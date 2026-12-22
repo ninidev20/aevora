@@ -54,7 +54,7 @@ const MIRA: Record<Orientacion, [number, number]> = {
 	o: [-1, 0], no: [-0.71, -0.71], n: [0, -1], ne: [0.71, -0.71]
 };
 
-interface Alto {
+export interface Alto {
 	clave: number;
 	pintar: () => void;
 }
@@ -69,6 +69,8 @@ export interface Escena {
 	lugares: Lugar[];
 	tiempo: number;
 	movimientoReducido: boolean;
+	/** Señales y huellas de la sesión jugable (adornos.ts), ordenadas junto con casas y personajes. */
+	adornos?: () => Alto[];
 }
 
 export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): void {
@@ -138,6 +140,8 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 			altos.push({ clave: lx + ly + 1.01, pintar: () => estaca(ctx, cam, lx + 0.5, ly + 0.5, true) });
 		}
 	}
+
+	if (e.adornos) altos.push(...e.adornos());
 
 	// 4. Personajes, ordenados por la posición de los pies junto con cajas y estacas.
 	for (const c of e.personajes) altos.push({ clave: profundidad(c), pintar: () => personaje(ctx, cam, c, e) });

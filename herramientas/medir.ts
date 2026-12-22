@@ -17,7 +17,10 @@ recorrer(carpeta);
 // Lo que está en sprites/ llega en segundo plano, cuando ya se puede caminar. La zona de prueba
 // (su código y sus piezas) solo se pide si se abre.
 const esZona = (f: string) => /\/assets\/mundo-[^/]*\.js$/.test(f) || f.includes('/sprites/fuente-claro/');
-const despues = (f: string) => f.includes('/sprites/') || esZona(f);
+// La interfaz de la sesión (Svelte: acciones, diario, sendero) se pide tras el primer cuadro y el
+// folio solo al abrirlo.
+const esInterfaz = (f: string) => /\/assets\/(montar|Folio)-[^/]*\.(js|css)$/.test(f);
+const despues = (f: string) => f.includes('/sprites/') || esZona(f) || esInterfaz(f);
 let crudo = 0;
 let gz = 0;
 let tarde = 0;
@@ -34,7 +37,11 @@ const primeros = archivos.filter((f) => !despues(f)).length;
 console.log(`Primera carga (ya se puede caminar): ${(crudo / 1024).toFixed(1)} KiB, ${(gz / 1024).toFixed(1)} KiB comprimido, ${primeros} archivos.`);
 const zona = archivos.filter(esZona);
 const deZona = (f: (n: string) => boolean) => zona.filter((n) => f(n)).reduce((t, n) => t + readFileSync(n).length, 0);
-console.log(`En segundo plano: ${((tarde - deZona(() => true)) / 1024).toFixed(1)} KiB (hoja del Viajero y capas de la base B).`);
+const gzDe = (fs: string[]) => fs.reduce((t, n) => t + gzipSync(readFileSync(n), { level: 9 }).length, 0);
+const interfaz = archivos.filter(esInterfaz);
+const deInterfaz = interfaz.reduce((t, n) => t + readFileSync(n).length, 0);
+console.log(`En segundo plano: ${((tarde - deZona(() => true) - deInterfaz) / 1024).toFixed(1)} KiB (hoja del Viajero y capas de la base B).`);
+console.log(`Interfaz tras el primer cuadro: ${(gzDe(interfaz.filter((n) => !n.includes('/Folio-'))) / 1024).toFixed(1)} KiB comprimido; folio al abrirlo: ${(gzDe(interfaz.filter((n) => n.includes('/Folio-'))) / 1024).toFixed(1)} KiB comprimido.`);
 
 // Zona «De la fuente al claro»: código al abrirla, piezas que se ven desde el inicio en un celular
 // de 390 × 844 (primera tanda) y el resto del campo después.

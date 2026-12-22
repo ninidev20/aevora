@@ -1,4 +1,5 @@
 import { cloudflare } from '@cloudflare/vite-plugin';
+import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { cpSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
@@ -36,10 +37,11 @@ function bajoLaRuta(): Plugin {
 	};
 }
 
-// En `vite dev` no hace falta el Worker: Vite sirve /aevora/ tal cual.
+// En `vite dev` no hace falta el Worker: Vite sirve /aevora/ tal cual. Svelte solo se usa en la
+// interfaz (src/interfaz/), que se carga después del primer cuadro.
 export default defineConfig(({ command }) => ({
 	base: `/${BASE}/`,
-	plugins: command === 'build' ? [cloudflare(), bajoLaRuta()] : [],
+	plugins: command === 'build' ? [svelte(), cloudflare(), bajoLaRuta()] : [svelte()],
 	build: {
 		target: 'es2022',
 		assetsInlineLimit: 0,
