@@ -2,18 +2,19 @@ import { describe, expect, test } from 'bun:test';
 import datos from '../datos/mundo-arco-01.json';
 import type { DatosMundo } from '../src/nucleo/mapa';
 import { escalarMundo } from '../src/nucleo/escala';
-import { bloqueadas, casillasRueda, COLOCACIONES, huellaDe, MONTAJES, PIEZAS, POZO, PUEBLO } from '../src/nucleo/pueblo';
+import { bloqueadas, casillasRueda, COLOCACIONES, huellaDe, MONTAJES, PIEZAS, POZO, PUEBLO, SITIOS } from '../src/nucleo/pueblo';
 import { buscarRuta } from '../src/nucleo/rutas';
 import { anc, mapa } from './apoyo';
 
 const crudo = escalarMundo(datos as unknown as DatosMundo);
 
 describe('pueblo montado con el kit del molino', () => {
-	test('cada colocación existe en el kit y cabe en el pueblo, sobre tierra firme', () => {
-		const [x0, y0, x1, y1] = PUEBLO;
+	test('cada colocación existe en el kit y cabe en el pueblo o en su sitio de fuera, sobre tierra firme', () => {
+		const sitioDe = new Map(SITIOS.flatMap((s) => s.colocaciones.map((c) => [c, s.bloque] as const)));
 		for (const c of COLOCACIONES) {
 			expect(MONTAJES[c.id] ?? PIEZAS[c.id]).toBeDefined();
 			const [a, b] = huellaDe(c.id);
+			const [x0, y0, x1, y1] = sitioDe.get(c) ?? PUEBLO;
 			expect(c.i >= x0 && c.j >= y0 && c.i + a - 1 <= x1 && c.j + b - 1 <= y1).toBe(true);
 			for (let y = c.j; y < c.j + b; y++)
 				for (let x = c.i; x < c.i + a; x++) expect('~='.includes(crudo.terrain[y][x])).toBe(false);
@@ -32,7 +33,20 @@ describe('pueblo montado con el kit del molino', () => {
 			for (let y = c.j; y < c.j + b; y++) for (let x = c.i; x < c.i + a; x++) marcar(x, y, `${c.id}#${n}`);
 			if (c.rueda) for (const [x, y] of casillasRueda(c)) marcar(x, y, `rueda#${n}`);
 		});
-		for (let y = 0; y < POZO.b; y++) for (let x = 0; x < POZO.a; x++) marcar(POZO.i + x, POZO.j + y, 'pozo');
+		// El pozo es la pieza del kit de la ribera, en la huella del plano.
+		const pozo = COLOCACIONES.find((c) => c.id === 'pozo-plaza')!;
+		expect([pozo.i, pozo.j, ...huellaDe(pozo.id)]).toEqual([POZO.i, POZO.j, POZO.a, POZO.b]);
+	});
+
+	test('fuera del pueblo ya no quedan cajas de edificio: cada sitio tiene solo lo dibujado', () => {
+		const dibujadas = new Set(COLOCACIONES.flatMap((c) => bloqueadas(c).map(([x, y]) => `${x},${y}`)));
+		for (const s of SITIOS) {
+			const [x0, y0, x1, y1] = s.bloque;
+			expect(s.colocaciones.length).toBeGreaterThan(0);
+			for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (mapa.esHuella(x, y)) expect(dibujadas.has(`${x},${y}`)).toBe(true);
+		}
+		// Y en todo el arco no queda ninguna caja de edificio (E): solo kits, muros y piezas pequeñas de fuera.
+		for (let y = 0; y < mapa.alto; y++) for (let x = 0; x < mapa.ancho; x++) expect(mapa.tipoHuella(x, y)).not.toBe('E');
 	});
 
 	test('las anclas quedan libres, con todo su bloque, y se llega a todas desde el inicio', () => {
@@ -79,7 +93,7 @@ describe('pueblo montado con el kit del molino', () => {
 		for (let y = y0; y <= y1; y++)
 			for (let x = x0; x <= x1; x++) {
 				if (!mapa.esHuella(x, y)) continue;
-				expect(dibujadas.has(`${x},${y}`) || mapa.tipoHuella(x, y) === 'P').toBe(true);
+				expect(dibujadas.has(`${x},${y}`)).toBe(true);
 			}
 	});
 });

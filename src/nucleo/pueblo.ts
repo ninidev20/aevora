@@ -7,7 +7,11 @@
 // edificios del plano de Arais quedan en su bloque, junto a sus anclas (Nela al pie del molino,
 // el horno sobre su ancla, la casa B en su sitio), y se suman casas y objetos para que el pueblo
 // de 76 × 76 no se vea vacío.
+//
+// La extensión «Aevora-Ribera-Kit» (datos/ribera-kit.json) suma el pozo de la plaza y los
+// edificios de fuera del pueblo (SITIOS); el agua y los puentes los dibuja src/juego/ribera.ts.
 import kit from '../../datos/molino-kit.json';
+import ribera from '../../datos/ribera-kit.json';
 import type { DatosMundo } from './mapa';
 import { escalarRect } from './escala';
 
@@ -36,8 +40,9 @@ export interface Montaje {
 	capas: Capa[];
 }
 
-export const PIEZAS = kit.piezas as unknown as Record<string, Pieza>;
-export const MONTAJES = kit.montajes as unknown as Record<string, Montaje>;
+/** Piezas y montajes de los dos kits de Arais: el del molino y su extensión «la ribera y los caminos». */
+export const PIEZAS = { ...kit.piezas, ...ribera.piezas } as unknown as Record<string, Pieza>;
+export const MONTAJES = { ...kit.montajes, ...ribera.montajes } as unknown as Record<string, Montaje>;
 
 /** Algo puesto en el pueblo: un montaje (casa, molino, panadería) o una pieza suelta. */
 export interface Colocacion {
@@ -75,6 +80,31 @@ const muro = (x0: number, x1: number, y: number): Colocacion[] => {
 	for (let x = x0; x + 2 <= x1; x += 3) out.push({ id: 'muro-x', i: x, j: y });
 	return out;
 };
+
+/**
+ * Bloques del plano fuera del pueblo que eran cajas lisas (edificios de 3 o 4 casillas del plano,
+ * 10 a 15 del mundo). Se liberan y en cada uno queda lo que trae el kit de la ribera, con la puerta
+ * (al este) libre. Qué edificio va en cada bloque es propuesta de Klarihel.
+ */
+export interface Sitio {
+	nombre: string;
+	/** Bloque del mundo ampliado que se libera [x0, y0, x1, y1]. */
+	bloque: [number, number, number, number];
+	colocaciones: Colocacion[];
+}
+const sitio = (nombre: string, px0: number, py0: number, px1: number, py1: number, colocaciones: Colocacion[]): Sitio => ({ nombre, bloque: escalarRect(px0, py0, px1, py1), colocaciones });
+export const SITIOS: readonly Sitio[] = [
+	sitio('aldea del norte, oeste', 19, 15, 20, 17, [{ id: 'cobertizo-paja', i: 61, j: 49 }, { id: 'barril', i: 62, j: 54 }]),
+	sitio('aldea del norte, centro', 22, 14, 25, 16, [{ id: 'casa-norte', i: 70, j: 46 }, { id: 'cobertizo', i: 76, j: 46 }, { id: 'carreta', i: 69, j: 50 }]),
+	sitio('aldea del norte, este', 27, 14, 29, 15, [{ id: 'casa-norte-roja', i: 88, j: 45 }]),
+	sitio('banco de ensayo', 49, 24, 52, 26, [{ id: 'caseta-camino', i: 158, j: 78 }, { id: 'cajas-plaza', i: 163, j: 82 }]),
+	sitio('faro', 52, 33, 55, 36, [{ id: 'faro', i: 172, j: 106 }, { id: 'caseta-bosque', i: 165, j: 110 }, { id: 'roca', i: 170, j: 113 }]),
+	sitio('biblioteca', 54, 53, 58, 55, [{ id: 'casa-norte', i: 173, j: 170 }, { id: 'casa-norte-roja', i: 178, j: 170 }, { id: 'manzano', i: 183, j: 174 }]),
+	sitio('mercado, puesto norte', 16, 57, 18, 58, [{ id: 'caseta-camino', i: 53, j: 181 }]),
+	sitio('mercado, herrería', 16, 62, 18, 63, [{ id: 'cobertizo', i: 53, j: 197 }, { id: 'barril', i: 52, j: 200 }]),
+	sitio('mercado, granero', 24, 65, 25, 66, [{ id: 'granja-bosque', i: 77, j: 207 }]),
+	sitio('mercado, sur', 19, 70, 22, 71, [{ id: 'granja', i: 61, j: 222 }, { id: 'caseta-bosque', i: 66, j: 222 }])
+];
 
 export const COLOCACIONES: readonly Colocacion[] = [
 	// Edificios del plano, junto a sus anclas.
@@ -122,7 +152,11 @@ export const COLOCACIONES: readonly Colocacion[] = [
 	{ id: 'monolito', i: 131, j: 244 },
 	{ id: 'caja', i: 119, j: 245 },
 	{ id: 'muro-y', i: 135, j: 240 },
-	{ id: 'tronco-y', i: 113, j: 230 }
+	{ id: 'tronco-y', i: 113, j: 230 },
+	// El pozo de la plaza (kit de la ribera), en su huella del plano.
+	{ id: 'pozo-plaza', i: 127, j: 273 },
+	// Fuera del pueblo: los edificios del plano, que eran cajas ampliadas, con casas de la ribera.
+	...SITIOS.flatMap((s) => s.colocaciones)
 ];
 
 /** La rueda del molino: casillas que bloquea al oeste del molino (su huella de 1 × 3). */
@@ -130,24 +164,27 @@ export function casillasRueda(c: Colocacion): [number, number][] {
 	return [0, 1, 2].map((k) => [c.i - 1, c.j + k] as [number, number]);
 }
 
-/** El pozo del plano, 2 × 2 en el centro de su bloque (40-41, 86-87 en el plano). */
+/** El pozo del plano, 2 × 2 en el centro de su bloque (40-41, 86-87 en el plano); lo dibuja la pieza pozo-plaza. */
 export const POZO = { i: 127, j: 273, a: 2, b: 2 };
 
 /**
  * Pone el pueblo montado sobre el arco ampliado: libera las huellas viejas del bloque del pueblo
- * y bloquea las del kit ('K') y el pozo ('P'). Lo de fuera del pueblo no cambia.
+ * y las de los sitios de fuera (SITIOS), y bloquea las de los kits ('K'), pozo incluido.
  */
 export function montarPueblo(datos: DatosMundo, colocaciones: readonly Colocacion[] = COLOCACIONES): DatosMundo {
 	const [W, H] = datos.dimensions;
 	const col = datos.collisionGrid.map((f) => f.split(''));
 	const tipos = (datos.tiposHuella ?? datos.collisionGrid.map((f) => f.replace(/#/g, 'E'))).map((f) => f.split(''));
-	const [x0, y0, x1, y1] = PUEBLO;
-	for (let y = y0; y <= y1; y++)
-		for (let x = x0; x <= x1; x++)
-			if (col[y][x] === '#') {
-				col[y][x] = '.';
-				tipos[y][x] = '.';
-			}
+	const liberar = ([x0, y0, x1, y1]: readonly number[]) => {
+		for (let y = y0; y <= y1; y++)
+			for (let x = x0; x <= x1; x++)
+				if (col[y][x] === '#') {
+					col[y][x] = '.';
+					tipos[y][x] = '.';
+				}
+	};
+	liberar(PUEBLO);
+	for (const s of SITIOS) liberar(s.bloque);
 	const poner = (x: number, y: number, t: string) => {
 		if (x < 0 || y < 0 || x >= W || y >= H) throw new Error(`Fuera del mapa: ${x},${y}`);
 		col[y][x] = '#';
@@ -157,6 +194,5 @@ export function montarPueblo(datos: DatosMundo, colocaciones: readonly Colocacio
 		for (const [x, y] of bloqueadas(c)) poner(x, y, 'K');
 		if (c.rueda) for (const [x, y] of casillasRueda(c)) poner(x, y, 'K');
 	}
-	for (let y = 0; y < POZO.b; y++) for (let x = 0; x < POZO.a; x++) poner(POZO.i + x, POZO.j + y, 'P');
 	return { ...datos, collisionGrid: col.map((f) => f.join('')), tiposHuella: tipos.map((f) => f.join('')) };
 }

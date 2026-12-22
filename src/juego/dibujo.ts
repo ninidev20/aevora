@@ -11,6 +11,7 @@ import { AJUSTES_SPRITE, Andador, cargarHojaDespues, dibujarPose, hojaLista, typ
 import { capasListas, dibujarBase, estadoCapas, miraPara, profundidad, type Mira } from './avatar';
 import { dibujosDelPueblo, profundidadJunto } from './kit';
 import { dibujarSuelo, SECTOR, sectoresVisibles, tieneSector } from './suelo';
+import { dibujarRiberaSuelo, dibujosRibera } from './ribera';
 
 /** La hoja del Viajero (Kinetra). Vite cambia BASE_URL por /aevora/ al compilar. */
 const URL_HOJA = `${import.meta.env.BASE_URL ?? '/aevora/'}sprites/viajero.webp`;
@@ -112,15 +113,16 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 		return n.x + hw > pies.x - 26 * z && n.x - hw < pies.x + 26 * z && n.y + hh * 2 > pies.y - 104 * z && n.y - alto * z < pies.y;
 	};
 
-	// 1. Suelo: color plano para el agua, el puente y lo que aún no tiene su sector con textura;
-	// después, encima, los sectores con la textura del kit (suelo.ts).
+	// 1. Suelo: color plano para lo que aún no tiene su sector con textura; después, encima, los
+	// sectores con la textura del kit (suelo.ts, agua y orillas incluidas), los reflejos y el
+	// tablero de los puentes (ribera.ts).
 	const conKit = !!e.ruedaGira;
 	for (let y = y0; y <= y1; y++) {
 		for (let x = x0; x <= x1; x++) {
 			const t = mapa.terreno(x, y);
 			const p = aPantalla(cam, x, y); // esquina norte del rombo
 			if (p.x < -hw * 2 || p.x > cam.ancho + hw * 2 || p.y < -hh * 4 || p.y > cam.alto + hh * 2) continue;
-			const texturada = conKit && t !== '~' && t !== '=' && tieneSector(Math.floor(x / SECTOR), Math.floor(y / SECTOR));
+			const texturada = conKit && tieneSector(Math.floor(x / SECTOR), Math.floor(y / SECTOR));
 			const par = (x + y) & 1;
 			let color = (SUELO[t] ?? SUELO['.'])[par];
 			if (t === '~' && !e.movimientoReducido) {
@@ -130,6 +132,11 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 			if (!texturada) {
 				rombo(ctx, p.x, p.y, hw, hh, 0);
 				ctx.fillStyle = color;
+				ctx.fill();
+			} else if (t === '~') {
+				// Debajo del agua del kit, su color medio: tapa la costura entre sectores.
+				rombo(ctx, p.x, p.y, hw, hh, 0);
+				ctx.fillStyle = '#31a4ac';
 				ctx.fill();
 			}
 			if (mapa.esHuella(x, y)) {
@@ -146,7 +153,7 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 		}
 	}
 
-	if (conKit) dibujarSuelo(ctx, cam, mapa, sectoresVisibles(mapa, x0, y0, x1, y1));
+	if (conKit) dibujarRiberaSuelo(ctx, cam, mapa, dibujarSuelo(ctx, cam, mapa, sectoresVisibles(mapa, x0, y0, x1, y1)), e.tiempo, e.movimientoReducido);
 
 	// 2. Destino y ruta pendiente, pintados sobre el suelo.
 	if (caminante.destino) {
@@ -179,7 +186,9 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 	if (e.adornos) altos.push(...e.adornos());
 	if (e.ruedaGira) {
 		const giro = e.ruedaGira();
-		altos.push(...dibujosDelPueblo(ctx, cam, { ruedaGira: giro, tiempo: e.tiempo, reducido: e.movimientoReducido, cuerpo: [pies.x - 26 * z, pies.y - 104 * z, 52 * z, 104 * z], fondo: profundidadJunto(caminante.x, caminante.y, fondo) }));
+		const cuerpo: [number, number, number, number] = [pies.x - 26 * z, pies.y - 104 * z, 52 * z, 104 * z];
+		altos.push(...dibujosDelPueblo(ctx, cam, { ruedaGira: giro, tiempo: e.tiempo, reducido: e.movimientoReducido, cuerpo, fondo: profundidadJunto(caminante.x, caminante.y, fondo) }));
+		altos.push(...dibujosRibera(ctx, cam, cuerpo, fondo));
 	}
 
 	// 4. Personajes, ordenados por la posición de los pies junto con cajas, estacas y el kit.

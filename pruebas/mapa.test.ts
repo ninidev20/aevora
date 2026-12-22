@@ -52,13 +52,13 @@ describe('datos del arco 01', () => {
 		expect(mapa.ancla('horno').tile).toEqual([...plano(46, 87)]);
 	});
 
-	test('huellas: el pozo es pieza pequeña, los muros del pueblo son muros y el molino es edificio', () => {
+	test('huellas: el pozo era pieza pequeña, los muros del pueblo son muros y el molino es edificio', () => {
 		expect(crudo.tipoHuella(...plano(40, 86))).toBe('P');
 		expect(crudo.tipoHuella(...plano(42, 78))).toBe('M');
 		expect(crudo.tipoHuella(...plano(33, 81))).toBe('E');
 		expect(crudo.tipoHuella(...plano(39, 94))).toBe('');
-		// Con el pueblo montado, el pozo sigue siendo pieza pequeña.
-		expect(mapa.tipoHuella(...plano(40, 86))).toBe('P');
+		// Con el pueblo montado, el pozo es la pieza del kit de la ribera.
+		expect(mapa.tipoHuella(...plano(40, 86))).toBe('K');
 	});
 
 	test('agua y roca bloquean; puentes y sendero no', () => {
