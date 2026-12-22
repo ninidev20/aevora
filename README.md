@@ -6,7 +6,7 @@ Mundo de fantasía open source de [NiniDev20](https://ninidev20.dev). Vivirá en
 
 ## Qué se puede hacer
 
-- Abrir el mapa del arco 01 en vista isométrica continua. El plano de Arais mide 80 × 96 casillas y el juego lo amplía al cargar a 253 × 304 para que el pueblo del molino mida 76 × 76 (antes 24 × 24) y las casas queden a escala de la gente (`src/nucleo/escala.ts`, ADR 0003). Todo va sin cambios de pantalla: el pueblo del molino, los caminos, el mercado, la biblioteca, el faro y la aldea del norte son un solo mundo.
+- Abrir el mapa del arco 01 en vista isométrica continua. El plano de Arais mide 80 × 96 casillas y el juego lo amplía al cargar a 253 × 304 para que el pueblo del molino mida 76 × 76 (antes 24 × 24) y las casas queden a escala de la gente (`src/nucleo/escala.ts`, ADR 0003). El pueblo está montado con el kit del molino de Arais: casas, molino con rueda, panadería, calle, suelos con bordes y aldeanos (`src/nucleo/pueblo.ts`, `src/juego/kit.ts`, `src/juego/suelo.ts`, ADR 0004). Todo va sin cambios de pantalla: el pueblo del molino, los caminos, el mercado, la biblioteca, el faro y la aldea del norte son un solo mundo.
 - Tocar o hacer clic en una casilla para caminar hasta ella. El personaje acelera, frena antes de llegar, afloja en las curvas y gira suave por ocho orientaciones. No cruza agua (`~`), roca (`^`) ni casas, y las diagonales no cortan esquinas bloqueadas.
 - Tocar sobre el agua o una casa lleva a la orilla libre más cercana.
 - Botones **Ir a** (Inicio, Molino, Mercado, Puente, Biblioteca, Faro, Aldea del norte) y un minimapa que también se toca. Ir a un lugar es caminar hasta él, nunca teletransporte.

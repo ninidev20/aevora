@@ -9,6 +9,8 @@ import { aMundo, aPantalla, MEDIO_ALTO, MEDIO_ANCHO, type Camara } from './iso';
 import type { Lugar } from './lugares';
 import { AJUSTES_SPRITE, Andador, cargarHojaDespues, dibujarPose, hojaLista, type Vista } from './sprite';
 import { capasListas, dibujarBase, estadoCapas, miraPara, profundidad, type Mira } from './avatar';
+import { dibujosDelPueblo, profundidadJunto } from './kit';
+import { dibujarSuelo, SECTOR, sectoresVisibles, tieneSector } from './suelo';
 
 /** La hoja del Viajero (Kinetra). Vite cambia BASE_URL por /aevora/ al compilar. */
 const URL_HOJA = `${import.meta.env.BASE_URL ?? '/aevora/'}sprites/viajero.webp`;
@@ -81,6 +83,8 @@ export interface Escena {
 	movimientoReducido: boolean;
 	/** Señales y huellas de la sesión jugable (adornos.ts), ordenadas junto con casas y personajes. */
 	adornos?: () => Alto[];
+	/** El pueblo del kit del molino (kit.ts): ¿gira la rueda? Sin esto no se dibuja el kit. */
+	ruedaGira?: () => boolean;
 }
 
 export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): void {
@@ -108,23 +112,29 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 		return n.x + hw > pies.x - 26 * z && n.x - hw < pies.x + 26 * z && n.y + hh * 2 > pies.y - 104 * z && n.y - alto * z < pies.y;
 	};
 
-	// 1. Suelo plano.
+	// 1. Suelo: color plano para el agua, el puente y lo que aún no tiene su sector con textura;
+	// después, encima, los sectores con la textura del kit (suelo.ts).
+	const conKit = !!e.ruedaGira;
 	for (let y = y0; y <= y1; y++) {
 		for (let x = x0; x <= x1; x++) {
 			const t = mapa.terreno(x, y);
 			const p = aPantalla(cam, x, y); // esquina norte del rombo
 			if (p.x < -hw * 2 || p.x > cam.ancho + hw * 2 || p.y < -hh * 4 || p.y > cam.alto + hh * 2) continue;
+			const texturada = conKit && t !== '~' && t !== '=' && tieneSector(Math.floor(x / SECTOR), Math.floor(y / SECTOR));
 			const par = (x + y) & 1;
 			let color = (SUELO[t] ?? SUELO['.'])[par];
 			if (t === '~' && !e.movimientoReducido) {
 				const brillo = Math.sin(e.tiempo * 2 + x * 0.7 + y * 0.4) * 0.5 + 0.5;
 				if (brillo > 0.8) color = '#4c95c7';
 			}
-			rombo(ctx, p.x, p.y, hw, hh, 0);
-			ctx.fillStyle = color;
-			ctx.fill();
+			if (!texturada) {
+				rombo(ctx, p.x, p.y, hw, hh, 0);
+				ctx.fillStyle = color;
+				ctx.fill();
+			}
 			if (mapa.esHuella(x, y)) {
 				const tipo = mapa.tipoHuella(x, y);
+				if (tipo === 'K') continue; // lo dibuja el kit del molino
 				const alto = ALTO_HUELLA[tipo] ?? ALTO_HUELLA.E;
 				const alfa = tapa(x, y, alto) ? TRANSPARENTE : 1;
 				const [c1, c2] = tipo === 'E' ? ['#d9c7a7', '#b49d7b'] : tipo === 'P' ? ['#7f8487', '#6b7073'] : ['#a99b7e', '#8f8268'];
@@ -135,6 +145,8 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 			}
 		}
 	}
+
+	if (conKit) dibujarSuelo(ctx, cam, mapa, sectoresVisibles(mapa, x0, y0, x1, y1));
 
 	// 2. Destino y ruta pendiente, pintados sobre el suelo.
 	if (caminante.destino) {
@@ -165,9 +177,13 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 	}
 
 	if (e.adornos) altos.push(...e.adornos());
+	if (e.ruedaGira) {
+		const giro = e.ruedaGira();
+		altos.push(...dibujosDelPueblo(ctx, cam, { ruedaGira: giro, tiempo: e.tiempo, reducido: e.movimientoReducido, cuerpo: [pies.x - 26 * z, pies.y - 104 * z, 52 * z, 104 * z], fondo: profundidadJunto(caminante.x, caminante.y, fondo) }));
+	}
 
-	// 4. Personajes, ordenados por la posición de los pies junto con cajas y estacas.
-	for (const c of e.personajes) altos.push({ clave: profundidad(c), pintar: () => personaje(ctx, cam, c, e) });
+	// 4. Personajes, ordenados por la posición de los pies junto con cajas, estacas y el kit.
+	for (const c of e.personajes) altos.push({ clave: e.ruedaGira ? profundidadJunto(c.x, c.y, profundidad(c)) : profundidad(c), pintar: () => personaje(ctx, cam, c, e) });
 	altos.sort((a, b) => a.clave - b.clave);
 	for (const a of altos) a.pintar();
 

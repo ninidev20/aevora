@@ -1,11 +1,12 @@
 import datos from '../datos/mundo-arco-01.json';
 import { Mapa, type DatosMundo, type Casilla } from '../src/nucleo/mapa';
 import { escalarCasilla, escalarMundo, escalarRect } from '../src/nucleo/escala';
+import { montarPueblo } from '../src/nucleo/pueblo';
 import { Caminante } from '../src/nucleo/movimiento';
 import { chocaCirculo, RADIO } from '../src/nucleo/rutas';
 
 /** El arco como lo ve el juego: ampliado (pueblo de 76 × 76). */
-export const mapa = new Mapa(escalarMundo(datos as unknown as DatosMundo));
+export const mapa = new Mapa(montarPueblo(escalarMundo(datos as unknown as DatosMundo)));
 /** Casilla del plano de Arais (80 × 96) llevada al mundo ampliado. */
 export const plano = (x: number, y: number): Casilla => escalarCasilla([x, y]);
 export { escalarRect };

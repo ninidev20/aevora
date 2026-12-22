@@ -5,6 +5,8 @@
 import datos from '../../datos/mundo-arco-01.json';
 import { Mapa, type Casilla, type DatosMundo } from '../nucleo/mapa';
 import { escalarMundo } from '../nucleo/escala';
+import { montarPueblo } from '../nucleo/pueblo';
+import { permitirCargas } from './kit';
 import { Caminante } from '../nucleo/movimiento';
 import { alCambiarCarga, capasListas, cargarCapasDespues, estadoCapas, personajeEn } from './avatar';
 import { ALTO_HUELLA, ALTO_MAX, ALTO_ROCA, dibujar, fijarMira, miraDe, TECHO, type Apariencia, type Escena } from './dibujo';
@@ -18,7 +20,7 @@ import { crearSesion } from './sesion';
 import { almacenDelNavegador } from '../nucleo/guardado';
 
 /** El arco ampliado: el pueblo del molino mide 76 × 76 casillas (escala.ts). */
-const mapa = new Mapa(escalarMundo(datos as unknown as DatosMundo));
+const mapa = new Mapa(montarPueblo(escalarMundo(datos as unknown as DatosMundo)));
 const inicio = mapa.ancla('inicio').tile;
 /**
  * La sesión jugable (horno, investigación, folio y sendero) con su guardado local. Se lee antes del
@@ -445,7 +447,9 @@ const escena: Escena = {
 	lugares,
 	tiempo: 0,
 	movimientoReducido: reducido.matches,
-	adornos: () => adornos(ctx, cam, mapa, { partida: sesion.estado.partida, tiempo: escena.tiempo, reducido: escena.movimientoReducido, ancla: sesion.estado.ancla })
+	adornos: () => adornos(ctx, cam, mapa, { partida: sesion.estado.partida, tiempo: escena.tiempo, reducido: escena.movimientoReducido, ancla: sesion.estado.ancla, jugador: { x: caminante.x, y: caminante.y } }),
+	// El molino del kit: la rueda gira cuando el agua volvió (la misma señal que la compuerta).
+	ruedaGira: () => sesion.estado.partida.diario.includes('molino')
 };
 reducido.addEventListener('change', () => (escena.movimientoReducido = reducido.matches));
 let antes = performance.now();
@@ -503,10 +507,12 @@ function montarInterfaz(intento = 0) {
 		.then((m) => {
 			m.montar(document.querySelector<HTMLElement>('#interfaz')!, sesion);
 			medicionInterfaz.lista = performance.now();
+			permitirCargas();
 		})
 		.catch((err) => {
 			medicionInterfaz.fallo = String(err);
 			if (intento < 2) setTimeout(() => montarInterfaz(intento + 1), 1500 * (intento + 1));
+			else permitirCargas();
 		});
 }
 requestAnimationFrame(() => requestAnimationFrame(() => montarInterfaz()));

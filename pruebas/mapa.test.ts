@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import datos from '../datos/mundo-arco-01.json';
 import { mapa, plano } from './apoyo';
-import { escalarRect, ESCALA } from '../src/nucleo/escala';
+import { escalarMundo, escalarRect, ESCALA } from '../src/nucleo/escala';
+import { Mapa, type DatosMundo } from '../src/nucleo/mapa';
+
+/** El arco ampliado antes de montar el pueblo con el kit (pueblo.test.ts prueba el montaje). */
+const crudo = new Mapa(escalarMundo(datos as unknown as DatosMundo));
 import { buscarRuta, pasoValido } from '../src/nucleo/rutas';
 
 describe('datos del arco 01', () => {
@@ -27,8 +31,8 @@ describe('datos del arco 01', () => {
 				expect(a1 - a0 + 1 >= 3 && a1 - a0 + 1 <= 4).toBe(true);
 				const bloquea = d.collisionGrid[y][x] === '#' || '~^'.includes(d.terrain[y][x]);
 				for (const [X, Y] of [[a0, b0], [a1, b1], [a0, b1], [a1, b0]]) {
-					expect(mapa.terreno(X, Y)).toBe(d.terrain[y][x]);
-					expect(mapa.bloqueada(X, Y)).toBe(bloquea);
+					expect(crudo.terreno(X, Y)).toBe(d.terrain[y][x]);
+					expect(crudo.bloqueada(X, Y)).toBe(bloquea);
 				}
 			}
 		}
@@ -49,10 +53,12 @@ describe('datos del arco 01', () => {
 	});
 
 	test('huellas: el pozo es pieza pequeña, los muros del pueblo son muros y el molino es edificio', () => {
+		expect(crudo.tipoHuella(...plano(40, 86))).toBe('P');
+		expect(crudo.tipoHuella(...plano(42, 78))).toBe('M');
+		expect(crudo.tipoHuella(...plano(33, 81))).toBe('E');
+		expect(crudo.tipoHuella(...plano(39, 94))).toBe('');
+		// Con el pueblo montado, el pozo sigue siendo pieza pequeña.
 		expect(mapa.tipoHuella(...plano(40, 86))).toBe('P');
-		expect(mapa.tipoHuella(...plano(42, 78))).toBe('M');
-		expect(mapa.tipoHuella(...plano(33, 81))).toBe('E');
-		expect(mapa.tipoHuella(...plano(39, 94))).toBe('');
 	});
 
 	test('agua y roca bloquean; puentes y sendero no', () => {
