@@ -174,75 +174,58 @@ interface Alto {
 	caja?: Rect;
 }
 
+// --- Capa guardada de lo estático ------------------------------------------------------------
+// Pintar el suelo, la plaza y el fondo cuesta unos cientos de dibujos: se guardan en un lienzo algo
+// más grande que la pantalla y en cada cuadro solo se copia. Se rehace al moverse lejos, al cambiar
+// el zoom (cuando se queda quieto), al llegar piezas nuevas o al cambiar de plaza.
+const MARGEN_CAPA = 0.45;
+let capa: { lienzo: HTMLCanvasElement | OffscreenCanvas; cam: Camara; dpr: number; firma: string } | null = null;
+let zoomQuieto = { zoom: 0, desde: 0 };
+
+function nuevoLienzo(w: number, h: number): HTMLCanvasElement | OffscreenCanvas {
+	if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+	const c = document.createElement('canvas');
+	c.width = w;
+	c.height = h;
+	return c;
+}
+
+function dibujarCapaBaja(ctx: CanvasRenderingContext2D, cam: Camara, nueva: boolean): void {
+	const dpr = Math.min(2, ctx.getTransform().a || 1);
+	const firma = `${nueva}|${imagenes.size}|${dpr}`;
+	const ahora = typeof performance !== 'undefined' ? performance.now() : 0;
+	if (cam.zoom !== zoomQuieto.zoom) zoomQuieto = { zoom: cam.zoom, desde: ahora };
+	const c = capa;
+	const mismoZoom = c && Math.abs(c.cam.zoom - cam.zoom) < 1e-6;
+	const dx = c ? (c.cam.x - cam.x) * cam.zoom : 0;
+	const dy = c ? (c.cam.y - cam.y) * cam.zoom : 0;
+	const cerca = c && Math.abs(dx) < cam.ancho * MARGEN_CAPA * 0.9 && Math.abs(dy) < cam.alto * MARGEN_CAPA * 0.9;
+	const zoomEnMovimiento = ahora - zoomQuieto.desde < 180;
+	const vale = c && c.firma === firma && c.cam.ancho === cam.ancho * (1 + 2 * MARGEN_CAPA) && cerca && (mismoZoom || zoomEnMovimiento);
+	if (!vale) {
+		const camC: Camara = { ...cam, ancho: cam.ancho * (1 + 2 * MARGEN_CAPA), alto: cam.alto * (1 + 2 * MARGEN_CAPA) };
+		const w = Math.ceil(camC.ancho * dpr);
+		const h = Math.ceil(camC.alto * dpr);
+		const lienzo = c && c.lienzo.width === w && c.lienzo.height === h ? c.lienzo : nuevoLienzo(w, h);
+		const g = lienzo.getContext('2d') as CanvasRenderingContext2D | null;
+		if (!g) return capaBaja(ctx, cam, nueva); // sin lienzo aparte: se pinta directo
+		g.setTransform(dpr, 0, 0, dpr, 0, 0);
+		capaBaja(g, camC, nueva);
+		capa = { lienzo, cam: camC, dpr, firma };
+	}
+	// Copia con el desplazamiento (y, mientras cambia el zoom, la escala) de la cámara actual.
+	const k = cam.zoom / capa!.cam.zoom;
+	const cx = cam.ancho / 2 + (capa!.cam.x - cam.x) * cam.zoom;
+	const cy = cam.alto / 2 + (capa!.cam.y - cam.y) * cam.zoom;
+	ctx.drawImage(capa!.lienzo as CanvasImageSource, cx - (capa!.cam.ancho / 2) * k, cy - (capa!.cam.alto / 2) * k, capa!.cam.ancho * k, capa!.cam.alto * k);
+}
+
 export function dibujarZona(ctx: CanvasRenderingContext2D, cam: Camara, e: EscenaZona): void {
 	const z = cam.zoom;
 	const nueva = e.plaza === 'nueva';
 	ctx.fillStyle = nueva ? CESPED : FONDO;
 	ctx.fillRect(0, 0, cam.ancho, cam.alto);
-	const hw = MEDIO_ANCHO * z;
-	const hh = MEDIO_ALTO * z;
-	const visible = (x: number, y: number, extra = 0) => {
-		const p = enPantalla(cam, x + 0.5, y + 0.5, nivel(x, y));
-		return p.x > -hw * 3 - extra && p.x < cam.ancho + hw * 3 + extra && p.y > -hh * 6 - extra && p.y < cam.alto + hh * 8 + extra;
-	};
-
-	// 0. Plaza nueva: prado y bosque de fondo alrededor del tablero (solo dibujo, fuera del mapa).
-	if (nueva) fondoNuevo(ctx, cam);
-
-	// 1. Suelo continuo: caras de los desniveles y superficie, de atrás hacia delante. En la plaza
-	// nueva no hay caras de tierra en el borde del tablero: lo rodean prado y taludes.
-	for (let s = 0; s <= ANCHO + ALTO - 2; s++) {
-		for (let x = Math.max(0, s - ALTO + 1); x <= Math.min(ANCHO - 1, s); x++) {
-			const y = s - x;
-			if (!visible(x, y)) continue;
-			const n = nivel(x, y);
-			const c = enPantalla(cam, x + 0.5, y + 0.5, n); // centro de la superficie
-			// Cara sur-oeste (hacia +y) y sur-este (hacia +x) si el vecino está más bajo o fuera.
-			const abajoY = y + 1 < ALTO ? n - nivel(x, y + 1) : nueva ? 0 : n + 0.35;
-			const abajoX = x + 1 < ANCHO ? n - nivel(x + 1, y) : nueva ? 0 : n + 0.35;
-			const borde = y + 1 >= ALTO || x + 1 >= ANCHO;
-			if (abajoY > 0) cara(ctx, c.x, c.y, hw, hh, abajoY * SUBIDA * z, -1, (borde && y + 1 >= ALTO ? BORDE : LADERA)[0]);
-			if (abajoX > 0) cara(ctx, c.x, c.y, hw, hh, abajoX * SUBIDA * z, 1, (borde && x + 1 >= ANCHO ? BORDE : LADERA)[1]);
-			rombo(ctx, c.x, c.y, hw + 0.6, hh + 0.3);
-			ctx.fillStyle = BASE[terreno(x, y)] ?? BASE['.'];
-			ctx.fill();
-		}
-	}
-
-	// 2. Parches de terreno (decorativos): mezclan los bordes entre casillas. En la plaza nueva la
-	// losa la ponen las variantes grandes de abajo.
-	ctx.save();
-	ctx.globalAlpha = nueva ? 0.86 : 0.55;
-	for (let s = 0; s <= ANCHO + ALTO - 2; s++) {
-		for (let x = Math.max(0, s - ALTO + 1); x <= Math.min(ANCHO - 1, s); x++) {
-			const y = s - x;
-			if (!visible(x, y)) continue;
-			const id = parcheDe(x, y);
-			if (nueva && id === 'losa') continue;
-			const img = imagenes.get(id);
-			if (!img) continue;
-			const c = enPantalla(cam, x + 0.5, y + 0.5, nivel(x, y));
-			const w = 104 * ESCALA_ARAIS * z; // como el visor: un poco más que la casilla
-			const h = (w * img.height) / img.width;
-			const voltea = id !== 'rio' && id !== 'senda' && hash(x, y) & 1; // arroyo y senda conservan su dirección
-			ctx.save();
-			ctx.translate(c.x, c.y);
-			if (voltea) ctx.scale(-1, 1);
-			ctx.drawImage(img, -w / 2, -h / 2, w, h);
-			ctx.restore();
-		}
-	}
-	ctx.restore();
-
-	// 2b. Plaza nueva: suelo de la plaza, sombras, hojas y taludes (adornos bajos).
-	if (nueva) adornosBajos(ctx, cam);
-
-	// 3. Detalles: escalera y puente, sobre el suelo (y los taludes) y debajo de quien camina.
-	for (const d of DETALLES) {
-		const c = enPantalla(cam, d.x + 0.5, d.y + 0.5, nivel(d.x, d.y));
-		const ancho = nueva ? anchoNuevo(d.id) : undefined;
-		pieza(ctx, d.id, c.x, c.y, z, 1, ancho);
-	}
+	dibujarCapaBaja(ctx, cam, nueva);
 
 	// 4. Casillas: ocultas al explorar. En el claro se ven el alcance y los obstáculos.
 	const [px, py] = e.caminante.casilla;
@@ -365,18 +348,102 @@ function adornosBajos(ctx: CanvasRenderingContext2D, cam: Camara) {
 	}
 }
 
-/** Sombra suave (degradado radial) de w × h px centrada en (x, y). */
+/** Sombra suave: un degradado radial pintado una vez y copiado a escala (mucho más barato). */
+let sombra: HTMLCanvasElement | OffscreenCanvas | null = null;
+function sprSombra() {
+	if (sombra) return sombra;
+	const lado = 64;
+	sombra = nuevoLienzo(lado, lado);
+	const g = sombra.getContext('2d') as CanvasRenderingContext2D;
+	const r = g.createRadialGradient(lado / 2, lado / 2, 0, lado / 2, lado / 2, lado / 2);
+	r.addColorStop(0, 'rgba(56,34,40,1)');
+	r.addColorStop(1, 'rgba(49,28,61,0)');
+	g.fillStyle = r;
+	g.fillRect(0, 0, lado, lado);
+	return sombra;
+}
+
+/** Sombra suave de radio w × h px centrada en (x, y). */
 function mancha(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, alfa: number) {
-	if (x + w < 0 || x - w > ctx.canvas.width || y + h < 0) return;
+	if (x + w < 0 || x - w > ctx.canvas.width || y + h < 0 || y - h > ctx.canvas.height) return;
+	const previo = ctx.globalAlpha;
+	ctx.globalAlpha = previo * alfa;
+	ctx.drawImage(sprSombra() as CanvasImageSource, x - w, y - h, 2 * w, 2 * h);
+	ctx.globalAlpha = previo;
+}
+
+/**
+ * Lo que no se mueve, debajo de quien camina: fondo, suelo, caras, parches, plaza (suelo, sombras,
+ * hojas, taludes), escalera y puente. Se pinta en una capa guardada (ver `capa`), no en cada cuadro.
+ */
+function capaBaja(ctx: CanvasRenderingContext2D, cam: Camara, nueva: boolean): void {
+	const z = cam.zoom;
+	ctx.fillStyle = nueva ? CESPED : FONDO;
+	ctx.fillRect(0, 0, cam.ancho, cam.alto);
+	const hw = MEDIO_ANCHO * z;
+	const hh = MEDIO_ALTO * z;
+	const visible = (x: number, y: number, extra = 0) => {
+		const p = enPantalla(cam, x + 0.5, y + 0.5, nivel(x, y));
+		return p.x > -hw * 3 - extra && p.x < cam.ancho + hw * 3 + extra && p.y > -hh * 6 - extra && p.y < cam.alto + hh * 8 + extra;
+	};
+
+	// 0. Plaza nueva: prado y bosque de fondo alrededor del tablero (solo dibujo, fuera del mapa).
+	if (nueva) fondoNuevo(ctx, cam);
+
+	// 1. Suelo continuo: caras de los desniveles y superficie, de atrás hacia delante. En la plaza
+	// nueva no hay caras de tierra en el borde del tablero: lo rodean prado y taludes.
+	for (let s = 0; s <= ANCHO + ALTO - 2; s++) {
+		for (let x = Math.max(0, s - ALTO + 1); x <= Math.min(ANCHO - 1, s); x++) {
+			const y = s - x;
+			if (!visible(x, y)) continue;
+			const n = nivel(x, y);
+			const c = enPantalla(cam, x + 0.5, y + 0.5, n); // centro de la superficie
+			// Cara sur-oeste (hacia +y) y sur-este (hacia +x) si el vecino está más bajo o fuera.
+			const abajoY = y + 1 < ALTO ? n - nivel(x, y + 1) : nueva ? 0 : n + 0.35;
+			const abajoX = x + 1 < ANCHO ? n - nivel(x + 1, y) : nueva ? 0 : n + 0.35;
+			const borde = y + 1 >= ALTO || x + 1 >= ANCHO;
+			if (abajoY > 0) cara(ctx, c.x, c.y, hw, hh, abajoY * SUBIDA * z, -1, (borde && y + 1 >= ALTO ? BORDE : LADERA)[0]);
+			if (abajoX > 0) cara(ctx, c.x, c.y, hw, hh, abajoX * SUBIDA * z, 1, (borde && x + 1 >= ANCHO ? BORDE : LADERA)[1]);
+			rombo(ctx, c.x, c.y, hw + 0.6, hh + 0.3);
+			ctx.fillStyle = BASE[terreno(x, y)] ?? BASE['.'];
+			ctx.fill();
+		}
+	}
+
+	// 2. Parches de terreno (decorativos): mezclan los bordes entre casillas. En la plaza nueva la
+	// losa la ponen las variantes grandes de abajo.
 	ctx.save();
-	ctx.translate(x, y);
-	ctx.scale(w, h);
-	const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-	g.addColorStop(0, `rgba(56,34,40,${alfa})`);
-	g.addColorStop(1, 'rgba(49,28,61,0)');
-	ctx.fillStyle = g;
-	ctx.fillRect(-1, -1, 2, 2);
+	ctx.globalAlpha = nueva ? 0.86 : 0.55;
+	for (let s = 0; s <= ANCHO + ALTO - 2; s++) {
+		for (let x = Math.max(0, s - ALTO + 1); x <= Math.min(ANCHO - 1, s); x++) {
+			const y = s - x;
+			if (!visible(x, y)) continue;
+			const id = parcheDe(x, y);
+			if (nueva && id === 'losa') continue;
+			const img = imagenes.get(id);
+			if (!img) continue;
+			const c = enPantalla(cam, x + 0.5, y + 0.5, nivel(x, y));
+			const w = 104 * ESCALA_ARAIS * z; // como el visor: un poco más que la casilla
+			const h = (w * img.height) / img.width;
+			const voltea = id !== 'rio' && id !== 'senda' && hash(x, y) & 1; // arroyo y senda conservan su dirección
+			ctx.save();
+			ctx.translate(c.x, c.y);
+			if (voltea) ctx.scale(-1, 1);
+			ctx.drawImage(img, -w / 2, -h / 2, w, h);
+			ctx.restore();
+		}
+	}
 	ctx.restore();
+
+	// 2b. Plaza nueva: suelo de la plaza, sombras, hojas y taludes (adornos bajos).
+	if (nueva) adornosBajos(ctx, cam);
+
+	// 3. Detalles: escalera y puente, sobre el suelo (y los taludes) y debajo de quien camina.
+	for (const d of DETALLES) {
+		const c = enPantalla(cam, d.x + 0.5, d.y + 0.5, nivel(d.x, d.y));
+		const ancho = nueva ? anchoNuevo(d.id) : undefined;
+		pieza(ctx, d.id, c.x, c.y, z, 1, ancho);
+	}
 }
 
 function hash(x: number, y: number): number {
