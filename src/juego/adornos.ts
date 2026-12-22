@@ -5,6 +5,8 @@
 import type { Mapa } from '../nucleo/mapa';
 import { esLugar, opciones, type Partida } from '../nucleo/partida';
 import { aPantalla, type Camara } from './iso';
+import { aldeano } from './kit';
+import { PIEZAS } from '../nucleo/pueblo';
 
 export interface Adorno {
 	/** Profundidad (x + y del punto de apoyo) para ordenarlo con casas y personajes. */
@@ -18,6 +20,8 @@ export interface Contexto {
 	reducido: boolean;
 	/** Ancla donde está quieto el personaje: su señal no late. */
 	ancla: string | null;
+	/** Dónde está quien juega (casillas), para que Nela y Galo lo miren. */
+	jugador?: { x: number; y: number };
 }
 
 /** Anclas que ya dieron todo lo que tenían en esta sesión: su señal se apaga. */
@@ -89,7 +93,21 @@ export function adornos(ctx: CanvasRenderingContext2D, cam: Camara, mapa: Mapa, 
 		const [x, y] = tile(id);
 		const s = en(x + 1.5, y + 0.4);
 		if (!visible(s)) continue;
-		lista.push({ clave: x + y + 1.9, pintar: () => figura(ctx, s.x, s.y, z, capa, pelo) });
+		// Con el kit del molino, Nela y Galo miden lo que la base B y miran hacia quien juega.
+		const j = c.jugador ? en(c.jugador.x, c.jugador.y) : s;
+		const im = aldeano(id, j.x - s.x, (j.y - s.y) / Math.max(1, Math.abs(j.x - s.x)));
+		const p = PIEZAS[`${id}-se`];
+		lista.push({
+			clave: x + y + 1.9,
+			pintar: () => {
+				if (!im || !p) return figura(ctx, s.x, s.y, z, capa, pelo);
+				ctx.fillStyle = 'rgba(0,0,0,0.22)';
+				ctx.beginPath();
+				ctx.ellipse(s.x, s.y, 14 * z, 6 * z, 0, 0, Math.PI * 2);
+				ctx.fill();
+				ctx.drawImage(im, s.x - (im.naturalWidth / 2 / 2) * z, s.y - p.apoyo[1] * z, (im.naturalWidth / 2) * z, p.alto * z);
+			}
+		});
 	}
 
 	// Golpes en la caja de servicio: dos ondas hasta ajustar la varilla, después solo una.
@@ -109,7 +127,7 @@ export function adornos(ctx: CanvasRenderingContext2D, cam: Camara, mapa: Mapa, 
 		}
 	}
 
-	// La rueda del molino, sobre el canal junto a la compuerta: gira cuando vuelve el agua.
+	// El agua que vuelve por la compuerta (la rueda ya es la del molino del kit, kit.ts).
 	{
 		const [x, y] = tile('compuerta_vieja');
 		const s = en(x - 1.1, y + 0.2);
@@ -129,7 +147,6 @@ export function adornos(ctx: CanvasRenderingContext2D, cam: Camara, mapa: Mapa, 
 						ctx.stroke();
 						ctx.setLineDash([]);
 					}
-					rueda(ctx, s.x, s.y - 22 * z, 20 * z, gira ? t * 1.6 : 0.3, '#8a5a35');
 				}
 			});
 		}

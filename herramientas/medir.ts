@@ -40,7 +40,9 @@ const deZona = (f: (n: string) => boolean) => zona.filter((n) => f(n)).reduce((t
 const gzDe = (fs: string[]) => fs.reduce((t, n) => t + gzipSync(readFileSync(n), { level: 9 }).length, 0);
 const interfaz = archivos.filter(esInterfaz);
 const deInterfaz = interfaz.reduce((t, n) => t + readFileSync(n).length, 0);
-console.log(`En segundo plano: ${((tarde - deZona(() => true) - deInterfaz) / 1024).toFixed(1)} KiB (hoja del Viajero y capas de la base B).`);
+const molino = archivos.filter((n) => n.includes('/sprites/molino/')).reduce((t, n) => t + readFileSync(n).length, 0);
+console.log(`En segundo plano: ${((tarde - deZona(() => true) - deInterfaz - molino) / 1024).toFixed(1)} KiB (hoja del Viajero y capas de la base B).`);
+console.log(`Kit del molino: ${(molino / 1024).toFixed(1)} KiB en total; se piden solo las piezas y texturas de lo que entra en pantalla.`);
 console.log(`Interfaz tras el primer cuadro: ${(gzDe(interfaz.filter((n) => !n.includes('/Folio-'))) / 1024).toFixed(1)} KiB comprimido; folio al abrirlo: ${(gzDe(interfaz.filter((n) => n.includes('/Folio-'))) / 1024).toFixed(1)} KiB comprimido.`);
 
 // Zona «De la fuente al claro»: código al abrirla, piezas que se ven desde el inicio en un celular

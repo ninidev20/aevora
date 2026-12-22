@@ -89,7 +89,7 @@ export function crearSesion(o: OpcionesSesion) {
 	};
 
 	const anclaEn = (c: Casilla): LugarId | null => {
-		for (const a of o.mapa.anclas) if (a.tile[0] === c[0] && a.tile[1] === c[1] && esLugar(a.id)) return a.id;
+		for (const a of o.mapa.anclas) if (esLugar(a.id) && o.mapa.enAncla(a, c[0], c[1])) return a.id;
 		return null;
 	};
 

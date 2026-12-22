@@ -3,7 +3,7 @@
 // por otra ruta.
 import { describe, expect, test } from 'bun:test';
 import { Caminante } from '../src/nucleo/movimiento';
-import { caminar, LUGARES, mapa, pasaPor, type Recorrido } from './apoyo';
+import { caminar, LUGARES, mapa, pasaPor, plano, type Recorrido } from './apoyo';
 
 // Accesos a la aldea del norte (casillas de puente '=').
 const PUENTE_NORTE = [33, 19, 36, 20] as const; // lado del faro
@@ -94,8 +94,8 @@ describe('movimiento', () => {
 	});
 
 	test('un toque sobre el agua lleva a la orilla más cercana', () => {
-		const c = new Caminante(mapa, [28, 62]);
-		const meta = c.irA([30, 66])!; // canal ~
+		const c = new Caminante(mapa, plano(28, 62));
+		const meta = c.irA(plano(30, 66))!; // canal ~
 		expect(mapa.bloqueada(meta[0], meta[1])).toBe(false);
 	});
 

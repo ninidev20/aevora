@@ -9,6 +9,8 @@ import { aMundo, aPantalla, MEDIO_ALTO, MEDIO_ANCHO, type Camara } from './iso';
 import type { Lugar } from './lugares';
 import { AJUSTES_SPRITE, Andador, cargarHojaDespues, dibujarPose, hojaLista, type Vista } from './sprite';
 import { capasListas, dibujarBase, estadoCapas, miraPara, profundidad, type Mira } from './avatar';
+import { dibujosDelPueblo, profundidadJunto } from './kit';
+import { dibujarSuelo, SECTOR, sectoresVisibles, tieneSector } from './suelo';
 
 /** La hoja del Viajero (Kinetra). Vite cambia BASE_URL por /aevora/ al compilar. */
 const URL_HOJA = `${import.meta.env.BASE_URL ?? '/aevora/'}sprites/viajero.webp`;
@@ -45,8 +47,18 @@ const SUELO: Record<string, [string, string]> = {
 	'^': ['#80776a', '#7a7164'] // roca (base)
 };
 
-const ALTO_ROCA = 18;
-const ALTO_CASA = 36;
+export const ALTO_ROCA = 26;
+/**
+ * Alto de las huellas en px isométricos a zoom 1, por clase (escala.ts). Con el pueblo de 76 × 76
+ * una persona mide unos 99 px (base B) y los edificios unas 2,4 veces eso; los muros llegan al
+ * pecho y el pozo a la cintura.
+ */
+export const ALTO_HUELLA: Record<string, number> = { E: 240, M: 64, P: 44 };
+export const ALTO_MAX = 240;
+/** Color del techo de cada clase de huella (también en el minimapa). */
+export const TECHO: Record<string, string> = { E: '#b5704f', P: '#9fa3a6', M: '#c4b79c' };
+/** Opacidad de lo que tapa a quien juega (la misma que la zona de prueba). */
+const TRANSPARENTE = 0.42;
 
 /** Vector de pantalla para cada orientación (para la cara del personaje). */
 const MIRA: Record<Orientacion, [number, number]> = {
@@ -71,6 +83,8 @@ export interface Escena {
 	movimientoReducido: boolean;
 	/** Señales y huellas de la sesión jugable (adornos.ts), ordenadas junto con casas y personajes. */
 	adornos?: () => Alto[];
+	/** El pueblo del kit del molino (kit.ts): ¿gira la rueda? Sin esto no se dibuja el kit. */
+	ruedaGira?: () => boolean;
 }
 
 export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): void {
@@ -79,7 +93,7 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 	ctx.fillRect(0, 0, cam.ancho, cam.alto);
 
 	// Casillas a la vista (con margen para cajas altas).
-	const esquinas = [aMundo(cam, 0, 0), aMundo(cam, cam.ancho, 0), aMundo(cam, 0, cam.alto + ALTO_CASA * cam.zoom * 2), aMundo(cam, cam.ancho, cam.alto + ALTO_CASA * cam.zoom * 2)];
+	const esquinas = [aMundo(cam, 0, 0), aMundo(cam, cam.ancho, 0), aMundo(cam, 0, cam.alto + ALTO_MAX * cam.zoom), aMundo(cam, cam.ancho, cam.alto + ALTO_MAX * cam.zoom)];
 	const x0 = Math.max(0, Math.floor(Math.min(...esquinas.map((p) => p.x))) - 1);
 	const x1 = Math.min(mapa.ancho - 1, Math.ceil(Math.max(...esquinas.map((p) => p.x))) + 1);
 	const y0 = Math.max(0, Math.floor(Math.min(...esquinas.map((p) => p.y))) - 1);
@@ -89,29 +103,50 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 	const hw = MEDIO_ANCHO * z;
 	const hh = MEDIO_ALTO * z;
 	const altos: Alto[] = [];
+	// Lo que queda delante de quien juega y le tapa el cuerpo se dibuja transparente.
+	const pies = aPantalla(cam, caminante.x, caminante.y);
+	const fondo = profundidad(caminante);
+	const tapa = (x: number, y: number, alto: number): boolean => {
+		if (x + y + 1 <= fondo) return false;
+		const n = aPantalla(cam, x, y);
+		return n.x + hw > pies.x - 26 * z && n.x - hw < pies.x + 26 * z && n.y + hh * 2 > pies.y - 104 * z && n.y - alto * z < pies.y;
+	};
 
-	// 1. Suelo plano.
+	// 1. Suelo: color plano para el agua, el puente y lo que aún no tiene su sector con textura;
+	// después, encima, los sectores con la textura del kit (suelo.ts).
+	const conKit = !!e.ruedaGira;
 	for (let y = y0; y <= y1; y++) {
 		for (let x = x0; x <= x1; x++) {
 			const t = mapa.terreno(x, y);
 			const p = aPantalla(cam, x, y); // esquina norte del rombo
 			if (p.x < -hw * 2 || p.x > cam.ancho + hw * 2 || p.y < -hh * 4 || p.y > cam.alto + hh * 2) continue;
+			const texturada = conKit && t !== '~' && t !== '=' && tieneSector(Math.floor(x / SECTOR), Math.floor(y / SECTOR));
 			const par = (x + y) & 1;
 			let color = (SUELO[t] ?? SUELO['.'])[par];
 			if (t === '~' && !e.movimientoReducido) {
 				const brillo = Math.sin(e.tiempo * 2 + x * 0.7 + y * 0.4) * 0.5 + 0.5;
 				if (brillo > 0.8) color = '#4c95c7';
 			}
-			rombo(ctx, p.x, p.y, hw, hh, 0);
-			ctx.fillStyle = color;
-			ctx.fill();
+			if (!texturada) {
+				rombo(ctx, p.x, p.y, hw, hh, 0);
+				ctx.fillStyle = color;
+				ctx.fill();
+			}
 			if (mapa.esHuella(x, y)) {
-				altos.push({ clave: x + y + 1, pintar: () => caja(ctx, cam, mapa, x, y, ALTO_CASA, '#d9c7a7', '#b49d7b', '#9b6b4f', true) });
+				const tipo = mapa.tipoHuella(x, y);
+				if (tipo === 'K') continue; // lo dibuja el kit del molino
+				const alto = ALTO_HUELLA[tipo] ?? ALTO_HUELLA.E;
+				const alfa = tapa(x, y, alto) ? TRANSPARENTE : 1;
+				const [c1, c2] = tipo === 'E' ? ['#d9c7a7', '#b49d7b'] : tipo === 'P' ? ['#7f8487', '#6b7073'] : ['#a99b7e', '#8f8268'];
+				const cTapa = TECHO[tipo] ?? TECHO.E;
+				altos.push({ clave: x + y + 1, pintar: () => caja(ctx, cam, mapa, x, y, alto, cTapa, c1, c2, true, alfa) });
 			} else if (t === '^') {
 				altos.push({ clave: x + y + 1, pintar: () => caja(ctx, cam, mapa, x, y, ALTO_ROCA, '#8d8577', '#6e665a', '#5d564c', false) });
 			}
 		}
 	}
+
+	if (conKit) dibujarSuelo(ctx, cam, mapa, sectoresVisibles(mapa, x0, y0, x1, y1));
 
 	// 2. Destino y ruta pendiente, pintados sobre el suelo.
 	if (caminante.destino) {
@@ -142,9 +177,13 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 	}
 
 	if (e.adornos) altos.push(...e.adornos());
+	if (e.ruedaGira) {
+		const giro = e.ruedaGira();
+		altos.push(...dibujosDelPueblo(ctx, cam, { ruedaGira: giro, tiempo: e.tiempo, reducido: e.movimientoReducido, cuerpo: [pies.x - 26 * z, pies.y - 104 * z, 52 * z, 104 * z], fondo: profundidadJunto(caminante.x, caminante.y, fondo) }));
+	}
 
-	// 4. Personajes, ordenados por la posición de los pies junto con cajas y estacas.
-	for (const c of e.personajes) altos.push({ clave: profundidad(c), pintar: () => personaje(ctx, cam, c, e) });
+	// 4. Personajes, ordenados por la posición de los pies junto con cajas, estacas y el kit.
+	for (const c of e.personajes) altos.push({ clave: e.ruedaGira ? profundidadJunto(c.x, c.y, profundidad(c)) : profundidad(c), pintar: () => personaje(ctx, cam, c, e) });
 	altos.sort((a, b) => a.clave - b.clave);
 	for (const a of altos) a.pintar();
 
@@ -173,13 +212,14 @@ function rombo(ctx: CanvasRenderingContext2D, nx: number, ny: number, hw: number
 	ctx.closePath();
 }
 
-function caja(ctx: CanvasRenderingContext2D, cam: Camara, mapa: Mapa, x: number, y: number, alto: number, tapa: string, lado1: string, lado2: string, casa: boolean) {
+function caja(ctx: CanvasRenderingContext2D, cam: Camara, mapa: Mapa, x: number, y: number, alto: number, tapa: string, lado1: string, lado2: string, casa: boolean, alfa = 1) {
 	const z = cam.zoom;
+	ctx.globalAlpha = alfa;
 	const h = alto * z;
 	const hw = MEDIO_ANCHO * z;
 	const hh = MEDIO_ALTO * z;
 	const n = aPantalla(cam, x, y);
-	const mismo = (cx: number, cy: number) => (casa ? mapa.esHuella(cx, cy) : mapa.terreno(cx, cy) === '^' && !mapa.esHuella(cx, cy));
+	const mismo = (cx: number, cy: number) => (casa ? mapa.esHuella(cx, cy) && mapa.tipoHuella(cx, cy) === mapa.tipoHuella(x, y) : mapa.terreno(cx, cy) === '^' && !mapa.esHuella(cx, cy));
 	// Cara sur-oeste (borde y+1): de la esquina oeste a la sur.
 	if (!mismo(x, y + 1)) {
 		ctx.beginPath();
@@ -205,6 +245,7 @@ function caja(ctx: CanvasRenderingContext2D, cam: Camara, mapa: Mapa, x: number,
 	rombo(ctx, n.x, n.y, hw, hh, h);
 	ctx.fillStyle = tapa;
 	ctx.fill();
+	ctx.globalAlpha = 1;
 }
 
 function estaca(ctx: CanvasRenderingContext2D, cam: Camara, x: number, y: number, grande: boolean) {

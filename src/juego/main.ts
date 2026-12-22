@@ -4,9 +4,13 @@
 // «De la fuente al claro» se carga aparte, solo si se abre.
 import datos from '../../datos/mundo-arco-01.json';
 import { Mapa, type Casilla, type DatosMundo } from '../nucleo/mapa';
+import { escalarMundo } from '../nucleo/escala';
+import { montarPueblo } from '../nucleo/pueblo';
+import { permitirCargas } from './kit';
 import { Caminante } from '../nucleo/movimiento';
 import { alCambiarCarga, capasListas, cargarCapasDespues, estadoCapas, personajeEn } from './avatar';
-import { dibujar, fijarMira, miraDe, type Apariencia, type Escena } from './dibujo';
+import { ALTO_HUELLA, ALTO_MAX, ALTO_ROCA, dibujar, fijarMira, miraDe, TECHO, type Apariencia, type Escena } from './dibujo';
+import { pintarFondo, proyeccion, type ProyeccionMini } from './minimapa';
 import type { EscenaZona } from '../zona/dibujo-zona';
 import { aIso, aMundo, aPantalla, type Camara } from './iso';
 import { lugaresPublicos } from './lugares';
@@ -15,7 +19,8 @@ import { adornos } from './adornos';
 import { crearSesion } from './sesion';
 import { almacenDelNavegador } from '../nucleo/guardado';
 
-const mapa = new Mapa(datos as unknown as DatosMundo);
+/** El arco ampliado: el pueblo del molino mide 76 × 76 casillas (escala.ts). */
+const mapa = new Mapa(montarPueblo(escalarMundo(datos as unknown as DatosMundo)));
 const inicio = mapa.ancla('inicio').tile;
 /**
  * La sesión jugable (horno, investigación, folio y sendero) con su guardado local. Se lee antes del
@@ -44,6 +49,8 @@ interface Mundo {
 	destinoPara: (c: Casilla) => Casilla;
 	pintar: () => void;
 	colorMini: (x: number, y: number) => string;
+	/** Alto de lo que hay en la casilla para el minimapa (px isométricos a zoom 1). */
+	alturaMini: (x: number, y: number) => number;
 }
 const ARCO: Mundo = {
 	id: 'arco',
@@ -59,8 +66,9 @@ const ARCO: Mundo = {
 	pintar: () => dibujar(ctx, cam, escena),
 	colorMini: (x, y) => {
 		const color: Record<string, string> = { '.': '#79a85c', ',': '#b3bd68', ':': '#cfae74', '+': '#bdb6a6', '~': '#3f86b8', '=': '#94704a', '^': '#6e665a' };
-		return mapa.esHuella(x, y) ? '#9b6b4f' : (color[mapa.terreno(x, y)] ?? '#79a85c');
-	}
+		return mapa.esHuella(x, y) ? (TECHO[mapa.tipoHuella(x, y)] ?? TECHO.E) : (color[mapa.terreno(x, y)] ?? '#79a85c');
+	},
+	alturaMini: (x, y) => (mapa.esHuella(x, y) ? (ALTO_HUELLA[mapa.tipoHuella(x, y)] ?? ALTO_MAX) : mapa.terreno(x, y) === '^' ? ALTO_ROCA : 0)
 };
 let mundo: Mundo = ARCO;
 const reducido = matchMedia('(prefers-reduced-motion: reduce)');
@@ -75,6 +83,8 @@ const cambioZona = document.querySelector<HTMLButtonElement>('#zona')!;
 const verCasillas = document.querySelector<HTMLButtonElement>('#casillas')!;
 const verPlaza = document.querySelector<HTMLButtonElement>('#plaza')!;
 const selector = document.querySelector<HTMLElement>('#avatar')!;
+/** La interfaz de la sesión (acciones, «Cerca de aquí», diario) es del arco: en la zona de prueba se oculta. */
+const capaInterfaz = document.querySelector<HTMLElement>('#interfaz')!;
 
 const cam: Camara = { x: 0, y: 0, zoom: 1, ancho: 1, alto: 1 };
 const ZOOM_MIN = 0.45;
@@ -90,7 +100,8 @@ function ajustar() {
 	lienzo.width = Math.round(cam.ancho * dpr);
 	lienzo.height = Math.round(cam.alto * dpr);
 	if (!ajustar.hecho) {
-		cam.zoom = Math.max(0.6, Math.min(1.2, Math.min(cam.ancho, cam.alto) / 520));
+		// Más abierta que antes en celular (unas 10 casillas de ancho a 390 px) para ver el pueblo.
+		cam.zoom = Math.max(0.55, Math.min(1.1, Math.min(cam.ancho, cam.alto) / 640));
 		ajustar.hecho = true;
 	}
 }
@@ -107,8 +118,8 @@ const objetivoCamara = () => {
 Object.assign(cam, objetivoCamara());
 
 function caminarA(casilla: Casilla) {
-	// Con un panel abierto (diario, folio, sendero) no se aceptan órdenes de caminar.
-	if (!sesion.puedeCaminar()) return;
+	// Con un panel abierto (diario, folio, sendero) no se aceptan órdenes de caminar en el arco.
+	if (mundo === ARCO && !sesion.puedeCaminar()) return;
 	mirar.x = 0;
 	mirar.y = 0;
 	caminante.irA(mundo.destinoPara(casilla));
@@ -251,7 +262,7 @@ addEventListener('keydown', (ev: KeyboardEvent) => {
 		ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0]
 	};
 	const d = dir[ev.key];
-	if (!d || !sesion.puedeCaminar()) return;
+	if (!d || (mundo === ARCO && !sesion.puedeCaminar())) return;
 	if ((ev.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
 	ev.preventDefault();
 	const [x, y] = caminante.destino ?? caminante.casilla;
@@ -271,53 +282,103 @@ function ponerLugares() {
 	);
 }
 
-// --- Minimapa (vista desde arriba, se pinta una vez por mundo) -------------------------------
-const ESC = 1.25;
+// --- Minimapa isométrico (minimapa.ts): el mundo con la proyección de la cámara, achicado ------
+/**
+ * Ancho del minimapa en px de CSS: 160 si cabe junto al panel de arriba (a 390 px), menos en
+ * pantallas angostas. El alto sale de la proyección: la mitad, más el margen para lo alto.
+ */
+const anchoMini = () => Math.round(Math.max(100, Math.min(160, window.innerWidth - 228)));
+/** Borde del panel alrededor del rombo, en px de CSS. */
+const BORDE_MINI = 6;
 const base = document.createElement('canvas');
 const mctx = mini.getContext('2d')!;
+let pm: ProyeccionMini = proyeccion(1, 1, 1);
 function prepararMini() {
 	const m = mundo.mapa;
-	base.width = m.ancho;
-	base.height = m.alto;
+	const ancho = anchoMini();
+	const borde = Math.round(BORDE_MINI * dpr);
+	pm = proyeccion(m.ancho, m.alto, Math.round((ancho - 2 * BORDE_MINI) * dpr), mundo.id === 'arco' ? ALTO_MAX : 90);
+	base.width = pm.ancho;
+	base.height = pm.alto;
+	mini.dataset.borde = String(borde);
 	const b = base.getContext('2d')!;
-	for (let y = 0; y < m.alto; y++) {
-		for (let x = 0; x < m.ancho; x++) {
-			b.fillStyle = mundo.colorMini(x, y);
-			b.fillRect(x, y, 1, 1);
-		}
-	}
-	mini.width = Math.round(m.ancho * ESC * dpr);
-	mini.height = Math.round(m.alto * ESC * dpr);
-	mini.style.height = `${Math.round((100 * m.alto) / m.ancho)}px`;
+	const img = b.createImageData(pm.ancho, pm.alto);
+	pintarFondo(img, pm, { ancho: m.ancho, alto: m.alto, color: mundo.colorMini, altura: mundo.alturaMini });
+	b.putImageData(img, 0, 0);
+	mini.width = pm.ancho + 2 * borde;
+	mini.height = pm.alto + 2 * borde;
+	mini.style.width = `${ancho}px`;
+	mini.style.height = `${Math.round(mini.height / dpr)}px`;
 }
 mini.addEventListener('click', (ev) => {
 	const r = mini.getBoundingClientRect();
-	const m = mundo.mapa;
-	caminarA([Math.floor(((ev.clientX - r.left) / r.width) * m.ancho), Math.floor(((ev.clientY - r.top) / r.height) * m.alto)]);
+	const borde = Number(mini.dataset.borde ?? 0);
+	const w = pm.deMini(((ev.clientX - r.left) / r.width) * mini.width - borde, ((ev.clientY - r.top) / r.height) * mini.height - borde);
+	const x = Math.floor(w.x);
+	const y = Math.floor(w.y);
+	// Fuera del rombo no hay mundo: el toque no hace nada.
+	if (mundo.mapa.dentro(x, y)) caminarA([x, y]);
 });
+// Al girar el celular cambia el ancho que hay para el minimapa.
+addEventListener('resize', () => prepararMini());
 
 function pintarMini() {
-	const s = mini.width / mundo.mapa.ancho;
+	const u = 1.6 * dpr; // tamaño de las marcas en px del lienzo
+	const borde = Number(mini.dataset.borde ?? 0);
+	mctx.setTransform(1, 0, 0, 1, 0, 0);
+	mctx.clearRect(0, 0, mini.width, mini.height);
+	// Panel oscuro como el de arriba a la izquierda, para que el rombo se lea sobre cualquier suelo.
+	mctx.fillStyle = 'rgba(20, 28, 34, 0.88)';
+	mctx.beginPath();
+	mctx.roundRect(0, 0, mini.width, mini.height, 12 * dpr);
+	mctx.fill();
+	mctx.translate(borde, borde);
+	mctx.save();
+	mctx.beginPath();
+	mctx.rect(0, 0, pm.ancho, pm.alto);
+	mctx.clip();
 	mctx.imageSmoothingEnabled = false;
-	mctx.drawImage(base, 0, 0, mini.width, mini.height);
+	mctx.drawImage(base, 0, 0);
+	// Lo que muestra la pantalla.
+	const [vx, vy, vw, vh] = pm.vista(cam);
+	mctx.strokeStyle = 'rgba(255,244,214,0.85)';
+	mctx.lineWidth = dpr;
+	mctx.strokeRect(vx, vy, vw, vh);
 	mctx.fillStyle = '#f2c14e';
-	for (const l of mundo.lugares) mctx.fillRect((l.casilla[0] - 0.5) * s, (l.casilla[1] - 0.5) * s, 2 * s, 2 * s);
+	for (const l of mundo.lugares) {
+		const p = pm.aMini(l.casilla[0] + 0.5, l.casilla[1] + 0.5);
+		mctx.beginPath();
+		mctx.moveTo(p.x, p.y - u * 1.3);
+		mctx.lineTo(p.x + u * 1.3, p.y);
+		mctx.lineTo(p.x, p.y + u * 1.3);
+		mctx.lineTo(p.x - u * 1.3, p.y);
+		mctx.fill();
+	}
 	mctx.fillStyle = '#fff4d6';
 	for (const c of escena.personajes) {
 		if (c === caminante) continue;
+		const p = pm.aMini(c.x, c.y);
 		mctx.beginPath();
-		mctx.arc(c.x * s, c.y * s, 1.4 * s, 0, Math.PI * 2);
+		mctx.arc(p.x, p.y, u * 0.8, 0, Math.PI * 2);
 		mctx.fill();
 	}
 	if (caminante.destino) {
+		const p = pm.aMini(caminante.destino[0] + 0.5, caminante.destino[1] + 0.5);
 		mctx.strokeStyle = '#fff4d6';
-		mctx.lineWidth = s * 0.8;
-		mctx.strokeRect(caminante.destino[0] * s - s, caminante.destino[1] * s - s, 3 * s, 3 * s);
+		mctx.lineWidth = dpr;
+		mctx.beginPath();
+		mctx.arc(p.x, p.y, u * 1.6, 0, Math.PI * 2);
+		mctx.stroke();
 	}
+	const p = pm.aMini(caminante.x, caminante.y);
 	mctx.fillStyle = '#e94f37';
+	mctx.strokeStyle = '#1d2a33';
+	mctx.lineWidth = dpr;
 	mctx.beginPath();
-	mctx.arc(caminante.x * s, caminante.y * s, 2.2 * s, 0, Math.PI * 2);
+	mctx.arc(p.x, p.y, u * 1.4, 0, Math.PI * 2);
 	mctx.fill();
+	mctx.stroke();
+	mctx.restore();
 }
 
 // --- Zona de prueba «De la fuente al claro» (se carga aparte, solo si se abre) ---------------
@@ -346,7 +407,8 @@ async function abrirZona(): Promise<Mundo> {
 			ez.movimientoReducido = escena.movimientoReducido;
 			z.dibujarZona(ctx, cam, ez);
 		},
-		colorMini: z.colorMini
+		colorMini: z.colorMini,
+		alturaMini: (x, y) => (z.mapa.esHuella(x, y) && z.colorMini(x, y) === '#9b6b4f' ? 90 : 0)
 	};
 	medicion.piezas = z.medidas;
 	void z.cargar(CARPETA_ZONA, cam, z.principal.casilla, ez.plaza, () => (medicion.primeraTanda ??= performance.now())).then(() => (medicion.todo = performance.now()));
@@ -369,6 +431,11 @@ async function irAMundo(id: Mundo['id']) {
 	cambioZona.textContent = destino === ARCO ? 'Zona: fuente → claro' : 'Volver al arco 01';
 	donde.textContent = destino === ARCO ? 'Arco 01 · prototipo' : 'Zona de prueba';
 	cambioZona.setAttribute('aria-pressed', String(destino !== ARCO));
+	capaInterfaz.hidden = destino !== ARCO;
+	if (destino !== ARCO) {
+		sesion.mostrarCerca(false);
+		if (sesion.estado.panel) sesion.cerrar();
+	}
 	verCasillas.hidden = destino === ARCO;
 	verPlaza.hidden = destino === ARCO;
 	pintarBotonPlaza();
@@ -408,7 +475,9 @@ const escena: Escena = {
 	lugares,
 	tiempo: 0,
 	movimientoReducido: reducido.matches,
-	adornos: () => adornos(ctx, cam, mapa, { partida: sesion.estado.partida, tiempo: escena.tiempo, reducido: escena.movimientoReducido, ancla: sesion.estado.ancla })
+	adornos: () => adornos(ctx, cam, mapa, { partida: sesion.estado.partida, tiempo: escena.tiempo, reducido: escena.movimientoReducido, ancla: sesion.estado.ancla, jugador: { x: caminante.x, y: caminante.y } }),
+	// El molino del kit: la rueda gira cuando el agua volvió (la misma señal que la compuerta).
+	ruedaGira: () => sesion.estado.partida.diario.includes('molino')
 };
 reducido.addEventListener('change', () => (escena.movimientoReducido = reducido.matches));
 let antes = performance.now();
@@ -466,10 +535,12 @@ function montarInterfaz(intento = 0) {
 		.then((m) => {
 			m.montar(document.querySelector<HTMLElement>('#interfaz')!, sesion);
 			medicionInterfaz.lista = performance.now();
+			permitirCargas();
 		})
 		.catch((err) => {
 			medicionInterfaz.fallo = String(err);
 			if (intento < 2) setTimeout(() => montarInterfaz(intento + 1), 1500 * (intento + 1));
+			else permitirCargas();
 		});
 }
 requestAnimationFrame(() => requestAnimationFrame(() => montarInterfaz()));

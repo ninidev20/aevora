@@ -9,6 +9,8 @@ export interface Ancla {
 	tile: [number, number];
 	kind: string;
 	navigationRequiresQuest: boolean;
+	/** Con el mundo ampliado (escala.ts): bloque [x0, y0, x1, y1] donde cuenta como estar en el ancla. */
+	area?: [number, number, number, number];
 }
 
 export interface DatosMundo {
@@ -19,6 +21,8 @@ export interface DatosMundo {
 	collisionGrid: string[];
 	terrain: string[];
 	markers: Ancla[];
+	/** Clase de cada huella '#': 'E' edificio, 'M' muro, 'P' pieza pequeña (escala.ts). */
+	tiposHuella?: string[];
 }
 
 export class Mapa {
@@ -28,6 +32,7 @@ export class Mapa {
 	private readonly suelo: string[];
 	private readonly bloqueo: Uint8Array;
 	private readonly huella: Uint8Array;
+	private readonly tipos: string[] | null;
 
 	constructor(datos: DatosMundo) {
 		if (datos.format !== 'aevora.arc-blockout.v1') throw new Error(`Formato desconocido: ${datos.format}`);
@@ -39,6 +44,7 @@ export class Mapa {
 		this.alto = alto;
 		this.suelo = datos.terrain;
 		this.anclas = datos.markers;
+		this.tipos = datos.tiposHuella ?? null;
 		this.bloqueo = new Uint8Array(ancho * alto);
 		this.huella = new Uint8Array(ancho * alto);
 		const bloquea = new Set(datos.blockingTerrain);
@@ -67,6 +73,19 @@ export class Mapa {
 	/** Casilla ocupada por la huella de un edificio (se dibuja como caja). */
 	esHuella(x: number, y: number): boolean {
 		return this.dentro(x, y) && this.huella[y * this.ancho + x] === 1;
+	}
+
+	/** 'E' edificio, 'M' muro o 'P' pieza pequeña; '' si la casilla no es huella. */
+	tipoHuella(x: number, y: number): string {
+		if (!this.esHuella(x, y)) return '';
+		return this.tipos ? this.tipos[y][x] : 'E';
+	}
+
+	/** ¿La casilla está en el ancla? Con el mundo ampliado vale todo el bloque del ancla. */
+	enAncla(a: Ancla, x: number, y: number): boolean {
+		if (!a.area) return a.tile[0] === x && a.tile[1] === y;
+		const [x0, y0, x1, y1] = a.area;
+		return x >= x0 && x <= x1 && y >= y0 && y <= y1;
 	}
 
 	terreno(x: number, y: number): string {
