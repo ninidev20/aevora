@@ -17,7 +17,7 @@ const MINI: Record<string, string> = { '+': '#d9bf96', '.': '#8fb35c', '~': '#3f
 export const colorMini = (x: number, y: number) => (mapa.esHuella(x, y) && terreno(x, y) !== 'e' ? '#9b6b4f' : (MINI[terreno(x, y)] ?? '#8fb35c'));
 
 /** Pide primero lo que se ve desde donde está quien juega; el campo, después. */
-export function cargar(carpeta: string, cam: Camara, desde: Casilla, alPrimeraTanda: () => void): Promise<void> {
-	const { orden, vista } = ordenDeCarga(desde, cam.ancho, cam.alto, cam.zoom);
+export function cargar(carpeta: string, cam: Camara, desde: Casilla, plaza: 'nueva' | 'anterior', alPrimeraTanda: () => void): Promise<void> {
+	const { orden, vista } = ordenDeCarga(desde, cam.ancho, cam.alto, cam.zoom, plaza);
 	return cargarPiezas(carpeta, orden, vista, alPrimeraTanda);
 }
