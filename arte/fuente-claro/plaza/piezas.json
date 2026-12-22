@@ -1,0 +1,242 @@
+{
+  "talud": {
+    "archivo": "talud.webp",
+    "ancho": 145,
+    "ancla": [
+      0.5,
+      0.65
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 32.68
+  },
+  "talud-raiz": {
+    "archivo": "talud-raiz.webp",
+    "ancho": 150,
+    "ancla": [
+      0.5,
+      0.65
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 34.63
+  },
+  "saliente": {
+    "archivo": "saliente.webp",
+    "ancho": 120,
+    "ancla": [
+      0.5,
+      0.65
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 32.42
+  },
+  "recodo": {
+    "archivo": "recodo.webp",
+    "ancho": 150,
+    "ancla": [
+      0.5,
+      0.65
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 36.48
+  },
+  "sol": {
+    "archivo": "sol.webp",
+    "ancho": 192.5,
+    "ancla": [
+      0.5,
+      0.5
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 24.63
+  },
+  "sombra-oeste": {
+    "archivo": "sombra-oeste.webp",
+    "ancho": 192.5,
+    "ancla": [
+      0.5,
+      0.5
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 25.75
+  },
+  "sombra-este": {
+    "archivo": "sombra-este.webp",
+    "ancho": 192.5,
+    "ancla": [
+      0.5,
+      0.5
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 24.65
+  },
+  "sombra-copa": {
+    "archivo": "sombra-copa.webp",
+    "ancho": 192.5,
+    "ancla": [
+      0.5,
+      0.5
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 24.43
+  },
+  "boj": {
+    "archivo": "boj.webp",
+    "ancho": 60,
+    "ancla": [
+      0.5,
+      0.86
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 12.16
+  },
+  "azalea": {
+    "archivo": "azalea.webp",
+    "ancho": 78.75,
+    "ancla": [
+      0.5,
+      0.86
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 13.52
+  },
+  "hortensia": {
+    "archivo": "hortensia.webp",
+    "ancho": 56.25,
+    "ancla": [
+      0.5,
+      0.86
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 9.29
+  },
+  "maceta": {
+    "archivo": "maceta.webp",
+    "ancho": 40,
+    "ancla": [
+      0.5,
+      0.86
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 6.37
+  },
+  "hojas": {
+    "archivo": "hojas.webp",
+    "ancho": 45,
+    "ancla": [
+      0.5,
+      0.5
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 5.41
+  },
+  "petalos": {
+    "archivo": "petalos.webp",
+    "ancho": 43.75,
+    "ancla": [
+      0.5,
+      0.5
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 5.75
+  },
+  "helecho": {
+    "archivo": "helecho.webp",
+    "ancho": 50,
+    "ancla": [
+      0.5,
+      0.86
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 7.75
+  },
+  "raices": {
+    "archivo": "raices.webp",
+    "ancho": 81.25,
+    "ancla": [
+      0.5,
+      0.86
+    ],
+    "caja": [
+      0,
+      0,
+      1,
+      1
+    ],
+    "kib": 11.44
+  }
+}
