@@ -11,11 +11,19 @@ import type { EscenaZona } from '../zona/dibujo-zona';
 import { aIso, aMundo, aPantalla, type Camara } from './iso';
 import { lugaresPublicos } from './lugares';
 import { poblarPlaza } from './plaza';
+import { adornos } from './adornos';
+import { crearSesion } from './sesion';
+import { almacenDelNavegador } from '../nucleo/guardado';
 
 const mapa = new Mapa(datos as unknown as DatosMundo);
 const inicio = mapa.ancla('inicio').tile;
+/**
+ * La sesión jugable (horno, investigación, folio y sendero) con su guardado local. Se lee antes del
+ * primer cuadro para aparecer donde se dejó la partida; su interfaz (Svelte) llega después.
+ */
+const sesion = crearSesion({ mapa, inicio, almacen: almacenDelNavegador(), caminar: (c) => caminarA(c) });
 /** Quien juega. Con la base B se le suman cinco personajes en la plaza y se puede tocar a cualquiera. */
-const principal = new Caminante(mapa, inicio);
+const principal = new Caminante(mapa, sesion.casillaInicial);
 let caminante = principal; // el seleccionado
 const plaza = poblarPlaza(mapa);
 for (const p of plaza) fijarMira(p.caminante, p.mira);
@@ -89,13 +97,17 @@ ajustar.hecho = false;
 ajustar();
 addEventListener('resize', ajustar);
 
+/** Con la tarjeta de acciones o el sendero abajo, el personaje se ve más arriba para que no lo tapen. */
+const subirPorTarjeta = () => (mundo === ARCO && (sesion.estado.ancla !== null || sesion.estado.panel === 'duelo') ? Math.min(150, cam.alto * 0.2) / cam.zoom : 0);
 const objetivoCamara = () => {
 	const p = aIso(caminante.x, caminante.y);
-	return { x: p.x + mirar.x, y: p.y - 20 - mundo.alza(caminante) + mirar.y };
+	return { x: p.x + mirar.x, y: p.y - 20 - mundo.alza(caminante) + mirar.y + subirPorTarjeta() };
 };
 Object.assign(cam, objetivoCamara());
 
 function caminarA(casilla: Casilla) {
+	// Con un panel abierto (diario, folio, sendero) no se aceptan órdenes de caminar.
+	if (!sesion.puedeCaminar()) return;
 	mirar.x = 0;
 	mirar.y = 0;
 	caminante.irA(mundo.destinoPara(casilla));
@@ -235,7 +247,8 @@ addEventListener('keydown', (ev: KeyboardEvent) => {
 		ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0]
 	};
 	const d = dir[ev.key];
-	if (!d) return;
+	if (!d || !sesion.puedeCaminar()) return;
+	if ((ev.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
 	ev.preventDefault();
 	const [x, y] = caminante.destino ?? caminante.casilla;
 	if (!mundo.mapa.bloqueada(x + d[0], y + d[1])) caminarA([x + d[0], y + d[1]]);
@@ -366,7 +379,16 @@ verCasillas.addEventListener('click', () => {
 });
 
 // --- Bucle ------------------------------------------------------------------------------------
-const escena: Escena = { mapa, caminante, personajes: personajes(), apariencia, lugares, tiempo: 0, movimientoReducido: reducido.matches };
+const escena: Escena = {
+	mapa,
+	caminante,
+	personajes: personajes(),
+	apariencia,
+	lugares,
+	tiempo: 0,
+	movimientoReducido: reducido.matches,
+	adornos: () => adornos(ctx, cam, mapa, { partida: sesion.estado.partida, tiempo: escena.tiempo, reducido: escena.movimientoReducido, ancla: sesion.estado.ancla })
+};
 reducido.addEventListener('change', () => (escena.movimientoReducido = reducido.matches));
 let antes = performance.now();
 let ultimaCasilla = '';
@@ -399,6 +421,7 @@ function cuadro(ahora: number) {
 	} else mundo.pintar();
 	if (mundo !== ARCO && medicion.pedida !== undefined && medicion.caminable === undefined) medicion.caminable = performance.now();
 	pintarMini();
+	sesion.cuadro(caminante, mundo === ARCO && caminante === principal);
 	const [cx, cy] = caminante.casilla;
 	const texto = `${cx}, ${cy}`;
 	if (texto !== ultimaCasilla) {
@@ -414,6 +437,21 @@ prepararMini();
 if (abriendoZona) irAMundo('fuente-claro').catch(() => (abriendoZona = false));
 requestAnimationFrame(cuadro);
 pintarSelector();
+// La interfaz (acciones, diario, folio y sendero) llega cuando ya se puede caminar.
+const medicionInterfaz: { pedida?: number; lista?: number; fallo?: string } = {};
+function montarInterfaz(intento = 0) {
+	medicionInterfaz.pedida ??= performance.now();
+	import('../interfaz/montar')
+		.then((m) => {
+			m.montar(document.querySelector<HTMLElement>('#interfaz')!, sesion);
+			medicionInterfaz.lista = performance.now();
+		})
+		.catch((err) => {
+			medicionInterfaz.fallo = String(err);
+			if (intento < 2) setTimeout(() => montarInterfaz(intento + 1), 1500 * (intento + 1));
+		});
+}
+requestAnimationFrame(() => requestAnimationFrame(() => montarInterfaz()));
 if (apariencia === 'base-b') cargarCapasDespues(CARPETA_BASE_B);
 
 // Señal para la prueba en navegador y para medir el tiempo hasta poder jugar.
@@ -435,6 +473,8 @@ if (apariencia === 'base-b') cargarCapasDespues(CARPETA_BASE_B);
 	},
 	/** ms desde que empezó a cargar la página: pedida la zona, se puede caminar, primeras piezas, todo. */
 	medicion,
+	medicionInterfaz,
+	sesion,
 	elegirApariencia,
 	irAMundo,
 	/** Dónde se ve en pantalla el centro de una casilla del mundo actual (para pruebas). */
