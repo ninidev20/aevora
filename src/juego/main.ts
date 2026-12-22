@@ -83,6 +83,8 @@ const cambioZona = document.querySelector<HTMLButtonElement>('#zona')!;
 const verCasillas = document.querySelector<HTMLButtonElement>('#casillas')!;
 const verPlaza = document.querySelector<HTMLButtonElement>('#plaza')!;
 const selector = document.querySelector<HTMLElement>('#avatar')!;
+/** La interfaz de la sesión (acciones, «Cerca de aquí», diario) es del arco: en la zona de prueba se oculta. */
+const capaInterfaz = document.querySelector<HTMLElement>('#interfaz')!;
 
 const cam: Camara = { x: 0, y: 0, zoom: 1, ancho: 1, alto: 1 };
 const ZOOM_MIN = 0.45;
@@ -116,8 +118,8 @@ const objetivoCamara = () => {
 Object.assign(cam, objetivoCamara());
 
 function caminarA(casilla: Casilla) {
-	// Con un panel abierto (diario, folio, sendero) no se aceptan órdenes de caminar.
-	if (!sesion.puedeCaminar()) return;
+	// Con un panel abierto (diario, folio, sendero) no se aceptan órdenes de caminar en el arco.
+	if (mundo === ARCO && !sesion.puedeCaminar()) return;
 	mirar.x = 0;
 	mirar.y = 0;
 	caminante.irA(mundo.destinoPara(casilla));
@@ -260,7 +262,7 @@ addEventListener('keydown', (ev: KeyboardEvent) => {
 		ArrowLeft: [-1, 0], a: [-1, 0], ArrowRight: [1, 0], d: [1, 0]
 	};
 	const d = dir[ev.key];
-	if (!d || !sesion.puedeCaminar()) return;
+	if (!d || (mundo === ARCO && !sesion.puedeCaminar())) return;
 	if ((ev.target as HTMLElement | null)?.closest?.('input, textarea, select')) return;
 	ev.preventDefault();
 	const [x, y] = caminante.destino ?? caminante.casilla;
@@ -429,6 +431,11 @@ async function irAMundo(id: Mundo['id']) {
 	cambioZona.textContent = destino === ARCO ? 'Zona: fuente → claro' : 'Volver al arco 01';
 	donde.textContent = destino === ARCO ? 'Arco 01 · prototipo' : 'Zona de prueba';
 	cambioZona.setAttribute('aria-pressed', String(destino !== ARCO));
+	capaInterfaz.hidden = destino !== ARCO;
+	if (destino !== ARCO) {
+		sesion.mostrarCerca(false);
+		if (sesion.estado.panel) sesion.cerrar();
+	}
 	verCasillas.hidden = destino === ARCO;
 	verPlaza.hidden = destino === ARCO;
 	pintarBotonPlaza();
