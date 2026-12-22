@@ -45,14 +45,16 @@ const SUELO: Record<string, [string, string]> = {
 	'^': ['#80776a', '#7a7164'] // roca (base)
 };
 
-const ALTO_ROCA = 26;
+export const ALTO_ROCA = 26;
 /**
  * Alto de las huellas en px isométricos a zoom 1, por clase (escala.ts). Con el pueblo de 76 × 76
  * una persona mide unos 99 px (base B) y los edificios unas 2,4 veces eso; los muros llegan al
  * pecho y el pozo a la cintura.
  */
-const ALTO_HUELLA: Record<string, number> = { E: 240, M: 64, P: 44 };
-const ALTO_MAX = 240;
+export const ALTO_HUELLA: Record<string, number> = { E: 240, M: 64, P: 44 };
+export const ALTO_MAX = 240;
+/** Color del techo de cada clase de huella (también en el minimapa). */
+export const TECHO: Record<string, string> = { E: '#b5704f', P: '#9fa3a6', M: '#c4b79c' };
 /** Opacidad de lo que tapa a quien juega (la misma que la zona de prueba). */
 const TRANSPARENTE = 0.42;
 
@@ -125,7 +127,8 @@ export function dibujar(ctx: CanvasRenderingContext2D, cam: Camara, e: Escena): 
 				const tipo = mapa.tipoHuella(x, y);
 				const alto = ALTO_HUELLA[tipo] ?? ALTO_HUELLA.E;
 				const alfa = tapa(x, y, alto) ? TRANSPARENTE : 1;
-				const [cTapa, c1, c2] = tipo === 'E' ? ['#b5704f', '#d9c7a7', '#b49d7b'] : tipo === 'P' ? ['#9fa3a6', '#7f8487', '#6b7073'] : ['#c4b79c', '#a99b7e', '#8f8268'];
+				const [c1, c2] = tipo === 'E' ? ['#d9c7a7', '#b49d7b'] : tipo === 'P' ? ['#7f8487', '#6b7073'] : ['#a99b7e', '#8f8268'];
+				const cTapa = TECHO[tipo] ?? TECHO.E;
 				altos.push({ clave: x + y + 1, pintar: () => caja(ctx, cam, mapa, x, y, alto, cTapa, c1, c2, true, alfa) });
 			} else if (t === '^') {
 				altos.push({ clave: x + y + 1, pintar: () => caja(ctx, cam, mapa, x, y, ALTO_ROCA, '#8d8577', '#6e665a', '#5d564c', false) });
