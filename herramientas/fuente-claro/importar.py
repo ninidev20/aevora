@@ -2,13 +2,16 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Importa la zona de prueba «De la fuente al claro» del paquete de Arais.
 
-Lee arte/fuente-claro/mapa.json y arte/fuente-claro/originales/*.webp y escribe:
+Lee arte/fuente-claro/mapa.json y arte/fuente-claro/originales/*.webp (primer paquete) y
+arte/fuente-claro/plaza/ (segundo paquete: plano.json, piezas.json y arte/*.webp) y escribe:
   datos/fuente-claro.json             el plano en filas (terreno, altura, paso), piezas y puntos
   public/sprites/fuente-claro/*.webp  cada pieza reducida a lo que se ve en pantalla
 
 Las piezas originales miden 512 px. En pantalla una pieza de `width` px lógicos (casillas de 80 px)
 se dibuja a 0,8 × zoom × densidad, así que basta con 1,7 × width px (zoom 1 en pantallas 2x, la vista inicial en celular es 0,75).
-La proporción, y con ella el ancla normalizada, no cambia.
+La proporción, y con ella el ancla normalizada, no cambia. Las piezas que la plaza nueva agranda
+(casa, forja, fuente, puesto, árboles) se reducen según su ancho nuevo. Las 16 piezas de la plaza
+se copian tal cual (ya vienen a su tamaño y conservan sus credenciales de contenido C2PA).
 
 Uso: python3 herramientas/fuente-claro/importar.py RAIZ_DEL_REPO
 """
@@ -54,21 +57,32 @@ def main(raiz: Path):
 
     destino = raiz / 'public/sprites/fuente-claro'
     destino.mkdir(parents=True, exist_ok=True)
+    plaza = origen / 'plaza'
+    plano = json.loads((plaza / 'plano.json').read_text(encoding='utf-8'))
+    # Ancho en px lógicos de Arais (casillas de 80) que pide la plaza nueva para cada pieza.
+    ancho_nuevo = {k: v[0] / 0.8 for k, v in plano['escala'].items()}
     piezas = {}
     total = 0
     for nombre, a in m['assets'].items():
         img = limpiar_alfa(Image.open(origen / 'originales' / Path(a['file']).name).convert('RGBA'))
-        w = min(img.width, math.ceil(a['width'] * FACTOR))
+        w = min(img.width, math.ceil(max(a['width'], ancho_nuevo.get(nombre, 0)) * FACTOR))
         h = round(img.height * w / img.width)
         if w < img.width:
             img = img.resize((w, h), Image.LANCZOS)
         salida = destino / f'{nombre}.webp'
         img.save(salida, 'WEBP', quality=CALIDAD, method=6)
         total += salida.stat().st_size
-        # Caja de lo visible (alfa > 0), normalizada: para saber si la pieza tapa al personaje.
-        ys, xs = np.nonzero(np.asarray(img)[:, :, 3] > 0)
+        # Caja de lo bien visible (alfa > 64), normalizada: para saber si la pieza tapa al personaje.
+        ys, xs = np.nonzero(np.asarray(img)[:, :, 3] > 64)
         caja = [round(xs.min() / img.width, 3), round(ys.min() / img.height, 3), round((xs.max() + 1) / img.width, 3), round((ys.max() + 1) / img.height, 3)]
         piezas[nombre] = {'archivo': f'{nombre}.webp', 'ancho': a['width'], 'ancla': a['anchor'], 'caja': caja, 'kib': round(salida.stat().st_size / 1024, 1)}
+
+    for nombre, a in json.loads((plaza / 'piezas.json').read_text(encoding='utf-8')).items():
+        salida = destino / a['archivo']
+        salida.write_bytes((plaza / 'arte' / a['archivo']).read_bytes())
+        total += salida.stat().st_size
+        assert nombre not in piezas, nombre
+        piezas[nombre] = {**a, 'kib': round(salida.stat().st_size / 1024, 1)}
 
     datos = {
         'formato': 'aevora.zona.v1',
@@ -84,10 +98,15 @@ def main(raiz: Path):
         'props': [[p['id'], p['x'], p['y']] for p in m['props']],
         'ruta': m['route'],
         'puerta': m['door'],
-        'claro': m['arena']
+        'claro': m['arena'],
+        # Plaza de Arais (segundo paquete): solo dibujo. No cambia paso, ruta, altura ni props.
+        'plaza': plano
     }
     (raiz / 'datos/fuente-claro.json').write_text(json.dumps(datos, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
     print(f'{ancho} × {alto} casillas, {len(m["props"])} props, {len(piezas)} piezas: {total / 1024:.0f} KiB en {destino}')
+    for n in sorted(ancho_nuevo):
+        if n in piezas:
+            print(f'  {n}: {piezas[n]["kib"]} KiB')
 
 
 if __name__ == '__main__':

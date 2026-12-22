@@ -180,3 +180,37 @@ describe('Zona: tocar con altura y carga', () => {
 		expect(altoBaseEnCasillas()).toBeCloseTo(219 / 151, 1);
 	});
 });
+
+describe('Zona: plaza nueva de Arais (solo dibujo)', () => {
+	test('no cambia paso, ruta, altura, puerta, claro, dimensiones ni props', async () => {
+		const ref = (await import('../arte/fuente-claro/plaza/zona-referencia.json')).default as Record<string, unknown>;
+		for (const k of ['paso', 'ruta', 'altura', 'terreno', 'puerta', 'dimensiones', 'casilla', 'subida', 'props', 'claro']) {
+			expect(ZONA[k as keyof typeof ZONA] as unknown, k).toEqual(ref[k] as never);
+		}
+	});
+
+	test('las 16 piezas nuevas están en el manifiesto y los grupos altos no caen en casillas pisables', async () => {
+		const { GRUPOS, BORDES, propsPlazaNueva } = await import('../src/zona/adornos');
+		const nuevas = ['talud', 'talud-raiz', 'saliente', 'recodo', 'sol', 'sombra-oeste', 'sombra-este', 'sombra-copa', 'boj', 'azalea', 'hortensia', 'maceta', 'hojas', 'petalos', 'helecho', 'raices'];
+		for (const id of nuevas) expect(ZONA.piezas[id], id).toBeDefined();
+		for (const a of [...GRUPOS, ...BORDES]) {
+			const x = Math.round(a.x - 0.5);
+			const y = Math.round(a.y - 0.5);
+			if (x >= 0 && y >= 0 && x < ANCHO && y < ALTO) expect(mapa.bloqueada(x, y), `${a.id} ${x},${y}`).toBe(true);
+		}
+		// Los props que bloquean siguen en sus casillas: la plaza nueva solo cambia su tamaño.
+		const props = propsPlazaNueva();
+		for (const p of props) expect(mapa.bloqueada(Math.floor(p.x), Math.floor(p.y)), p.id).toBe(true);
+		expect(props.some((p) => p.id === 'cerezo' && p.x < 11)).toBe(false); // el cerezo sale del tablero
+	});
+
+	test('la primera tanda trae el prado y las variantes de suelo que se ven', () => {
+		const { orden, vista } = ordenDeCarga(INICIO, 390, 844, 0.75, 'nueva');
+		expect(orden[0]).toBe('prado');
+		for (const id of ['sol', 'sombra-oeste']) {
+			expect(vista.has(id), id).toBe(true);
+			expect(orden.indexOf(id)).toBeLessThan(10);
+		}
+		expect(new Set(orden)).toEqual(new Set(Object.keys(ZONA.piezas)));
+	});
+});

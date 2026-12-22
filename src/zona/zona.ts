@@ -30,6 +30,24 @@ interface DatosZona {
 	ruta: [number, number][];
 	puerta: [number, number];
 	claro: [number, number, number, number];
+	plaza: Plano;
+}
+
+/**
+ * Plano de la plaza de Arais (segundo paquete): solo dibujo, no toca paso, ruta, altura ni props.
+ * x, y enteras son el centro de una casilla (para el juego, +0,5); los anchos están en px del
+ * juego con zoom 1 (ya convertidos de 80 a 64); `fondo` va en px proyectados desde la casilla
+ * (0, 0) a altura 0.
+ */
+export interface Plano {
+	/** Ancho en px del juego y ancla [u, v] de las piezas que la plaza nueva cambia de tamaño. */
+	escala: Record<string, [number, number, number]>;
+	fondo: [string, number, number, number][];
+	bordes: [string, number, number, number][];
+	suelo: [string, number, number, number, boolean][];
+	detalles: [string, number, number, number][];
+	grupos: [string, number, number, number][];
+	conservar: [string, number, number][];
 }
 
 export const ZONA = datos as unknown as DatosZona;
@@ -46,6 +64,8 @@ export interface Prop {
 	y: number;
 }
 export const PROPS: readonly Prop[] = ZONA.props.map(([id, x, y]) => ({ id, x, y }));
+
+export const PLANO = ZONA.plaza;
 
 export const INICIO: Casilla = ZONA.ruta[0];
 export const PUERTA: Casilla = ZONA.puerta;

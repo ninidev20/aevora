@@ -81,6 +81,7 @@ const donde = document.querySelector<HTMLElement>('#donde')!;
 const botones = document.querySelector<HTMLElement>('#lugares')!;
 const cambioZona = document.querySelector<HTMLButtonElement>('#zona')!;
 const verCasillas = document.querySelector<HTMLButtonElement>('#casillas')!;
+const verPlaza = document.querySelector<HTMLButtonElement>('#plaza')!;
 const selector = document.querySelector<HTMLElement>('#avatar')!;
 
 const cam: Camara = { x: 0, y: 0, zoom: 1, ancho: 1, alto: 1 };
@@ -205,6 +206,8 @@ lienzo.addEventListener('pointerdown', (ev) => {
 
 lienzo.addEventListener('pointermove', (ev) => {
 	const p = punteros.get(ev.pointerId);
+	// Ratón sin botón en la zona de prueba: marca la casilla (se lee la cuadrícula y lo que bloquea).
+	if (escenaZona) escenaZona.cursor = !p && ev.pointerType === 'mouse' && mundo !== ARCO ? mundo.casillaEn(ev.clientX, ev.clientY) : null;
 	if (!p) return;
 	const dx = ev.clientX - p.x;
 	const dy = ev.clientY - p.y;
@@ -238,6 +241,7 @@ const soltar = (ev: PointerEvent) => {
 	caminarA(mundo.casillaEn(ev.clientX, ev.clientY));
 };
 lienzo.addEventListener('pointerup', soltar);
+lienzo.addEventListener('pointerleave', () => escenaZona && (escenaZona.cursor = null));
 lienzo.addEventListener('pointercancel', soltar);
 lienzo.addEventListener(
 	'wheel',
@@ -385,7 +389,7 @@ async function abrirZona(): Promise<Mundo> {
 	if (zona) return zona;
 	medicion.pedida = performance.now();
 	const z = await import('../zona/mundo');
-	const ez: EscenaZona = { mapa: z.mapa, caminante: z.principal, tiempo: 0, apariencia, movimientoReducido: reducido.matches, casillas: false };
+	const ez: EscenaZona = { mapa: z.mapa, caminante: z.principal, tiempo: 0, apariencia, movimientoReducido: reducido.matches, casillas: false, plaza: parametros.get('plaza') === 'anterior' ? 'anterior' : 'nueva' };
 	escenaZona = ez;
 	zona = {
 		id: 'fuente-claro',
@@ -405,7 +409,7 @@ async function abrirZona(): Promise<Mundo> {
 		alturaMini: (x, y) => (z.mapa.esHuella(x, y) && z.colorMini(x, y) === '#9b6b4f' ? 90 : 0)
 	};
 	medicion.piezas = z.medidas;
-	void z.cargar(CARPETA_ZONA, cam, z.principal.casilla, () => (medicion.primeraTanda ??= performance.now())).then(() => (medicion.todo = performance.now()));
+	void z.cargar(CARPETA_ZONA, cam, z.principal.casilla, ez.plaza, () => (medicion.primeraTanda ??= performance.now())).then(() => (medicion.todo = performance.now()));
 	return zona;
 }
 
@@ -426,12 +430,29 @@ async function irAMundo(id: Mundo['id']) {
 	donde.textContent = destino === ARCO ? 'Arco 01 · prototipo' : 'Zona de prueba';
 	cambioZona.setAttribute('aria-pressed', String(destino !== ARCO));
 	verCasillas.hidden = destino === ARCO;
+	verPlaza.hidden = destino === ARCO;
+	pintarBotonPlaza();
 	const url = new URL(location.href);
 	if (destino === ARCO) url.searchParams.delete('zona');
 	else url.searchParams.set('zona', 'fuente-claro');
 	history.replaceState(null, '', url);
 }
 cambioZona.addEventListener('click', () => irAMundo(mundo === ARCO ? 'fuente-claro' : 'arco').catch(() => (cambioZona.textContent = 'La zona no cargó: tocar para reintentar')));
+/** Comparar la plaza nueva de Arais con el montaje anterior (prueba reversible). */
+function pintarBotonPlaza() {
+	const anterior = escenaZona?.plaza === 'anterior';
+	verPlaza.textContent = anterior ? 'Ver plaza nueva' : 'Ver plaza anterior';
+	verPlaza.setAttribute('aria-pressed', String(anterior));
+}
+verPlaza.addEventListener('click', () => {
+	if (!escenaZona) return;
+	escenaZona.plaza = escenaZona.plaza === 'nueva' ? 'anterior' : 'nueva';
+	const url = new URL(location.href);
+	if (escenaZona.plaza === 'anterior') url.searchParams.set('plaza', 'anterior');
+	else url.searchParams.delete('plaza');
+	history.replaceState(null, '', url);
+	pintarBotonPlaza();
+});
 verCasillas.addEventListener('click', () => {
 	if (!escenaZona) return;
 	escenaZona.casillas = !escenaZona.casillas;
