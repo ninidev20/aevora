@@ -99,12 +99,12 @@
 		position: sticky;
 		top: -12px;
 		z-index: 1;
-		background: #14202a;
+		background: var(--panel, #14202a);
 		padding: 4px 0;
 	}
 	small {
 		letter-spacing: 0.15em;
-		color: #94e6d4;
+		color: var(--vivo, #94e6d4);
 		font-size: 11px;
 	}
 	.intro {

@@ -33,6 +33,11 @@ export class Andar {
 		this.vista = vistaPara(c.rumbo);
 	}
 
+	/** Quieto, se vuelve hacia un lado (para encarar a alguien). */
+	mirar(rumbo: number): void {
+		if (this.andar === 'quieto') this.vista = vistaPara(rumbo);
+	}
+
 	actualizar(c: Cuerpo, t: number): Pose {
 		const dt = this.antes === null ? 0 : Math.max(0, Math.min(0.25, t - this.antes));
 		this.antes = t;

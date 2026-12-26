@@ -5,7 +5,7 @@ import type { Caminante } from '../nucleo/movimiento';
 import type { Partida } from '../nucleo/partida';
 import type { Pose } from '../juego/sprite';
 import { Andar } from './andar';
-import { LIMITE, type Cosa, type MundoPixel } from './mundo';
+import { alza, CLARO, LIMITE, type Cosa, type MundoPixel } from './mundo';
 import { aIso, SueloPixel } from './suelo';
 import { Vecino } from './vecinos';
 
@@ -51,6 +51,9 @@ export class Escena {
 	private altos: Alto[];
 	private atlas: CanvasImageSource | null = null;
 	private lejanos: CanvasImageSource[] = [];
+	/** Todo blanco: el destello de quien recibe un golpe. */
+	private blanco: CanvasImageSource | null = null;
+	private golpe = { quien: '' as '' | 'yo' | 'piedra', t: -9, vida: 4, rival: 4 };
 	private andar: Andar;
 	private pose: Pose;
 	private motas: Mota[] = [];
@@ -73,25 +76,27 @@ export class Escena {
 	usarAtlas(im: CanvasImageSource & { width: number; height: number }): void {
 		this.atlas = im;
 		// Dos copias más oscuras para el bosque del fondo, así el pueblo resalta.
-		this.lejanos = [0.26, 0.46].map((fuerza) => {
+		const copia = (color: string) => {
 			const c = document.createElement('canvas');
 			c.width = im.width;
 			c.height = im.height;
 			const g = c.getContext('2d')!;
 			g.drawImage(im, 0, 0);
 			g.globalCompositeOperation = 'source-atop';
-			g.fillStyle = `rgba(28, 44, 78, ${fuerza})`;
+			g.fillStyle = color;
 			g.fillRect(0, 0, c.width, c.height);
 			return c;
-		});
+		};
+		this.lejanos = [0.26, 0.46].map((fuerza) => copia(`rgba(28, 44, 78, ${fuerza})`));
+		this.blanco = copia('#fff6e0');
 	}
 	get lista(): boolean {
 		return this.atlas !== null;
 	}
 
-	private poner(ctx: CanvasRenderingContext2D, id: string, u: number, v: number, lejos = 0, espejo = false): void {
+	private poner(ctx: CanvasRenderingContext2D, id: string, u: number, v: number, lejos = 0, espejo = false, destello = false): void {
 		const s = S[id];
-		const de = lejos ? this.lejanos[lejos - 1] : this.atlas;
+		const de = destello ? this.blanco : lejos ? this.lejanos[lejos - 1] : this.atlas;
 		if (!s || !de) return;
 		if (espejo) {
 			ctx.save();
@@ -105,9 +110,9 @@ export class Escena {
 	/** ¿Se tocó a Nela, a Galo o la boca del horno? Devuelve el ancla a la que hay que ir. */
 	tocado(u: number, v: number): string | null {
 		for (const q of this.vecinos) {
-			if (!q.ancla) continue;
 			const p = aIso(q.x, q.y);
-			if (Math.abs(u - p.u) < 10 && v < p.v + 4 && v > p.v - 44) return q.id;
+			// A la piedra se la encara desde el arco.
+			if (Math.abs(u - p.u) < (q.ancla ? 10 : 18) && v < p.v + 4 && v > p.v - 44) return q.ancla ? q.id : 'arco_pueblo';
 		}
 		const h = this.altos.find((a) => a.c.id === 'horno')!;
 		return Math.abs(u - h.u) < 18 && v > h.v - 32 && v < h.v + 11 ? 'horno' : null;
@@ -132,8 +137,14 @@ export class Escena {
 		}
 
 		this.pose = this.andar.actualizar(this.yo, t);
-		for (const q of this.vecinos) q.actualizar(dt, this.yo, quieto);
+		this.duelo(p, t);
+		for (const q of this.vecinos) {
+			if (q.id === 'piedra' && p.combate) q.plantar(CLARO[0] + 0.5, CLARO[1] - p.distancia - 0.6, dt); // ocupa casi dos casillas
+			else q.actualizar(dt, this.yo, quieto);
+		}
 		const yo = aIso(this.yo.x, this.yo.y);
+		yo.v -= alza(this.yo.x, this.yo.y);
+		if (p.combate) this.casillasDeDuelo(ctx, p, u0, v0, quieto ? 0 : t);
 		const visibles = this.altos.filter((a) => a.u > u0 - 80 && a.u < u0 + w + 80 && a.v > v0 - 40 && a.v < v0 + h + 130);
 		// Personajes: cada uno va después de la última pieza que le queda detrás.
 		const gente: { x: number; y: number; tras: number; pintar: () => void }[] = [
@@ -163,7 +174,7 @@ export class Escena {
 		const tapado = visibles.some((a, n) => {
 			if (n <= mio.tras) return false;
 			const s = S[a.c.id];
-			if (!s || s[3] < 45) return false;
+			if (!s || s[3] < 45 || a.c.id.startsWith('puente')) return false;
 			const x = Math.round(a.u + (a.c.dx ?? 0)) - s[4];
 			const y = Math.round(a.v + (a.c.dy ?? 0)) - s[5];
 			return x + 8 < pie.u + 8 && x + s[2] - 8 > pie.u - 8 && y + 6 < pie.v && y + s[3] > pie.v - 30;
@@ -174,6 +185,7 @@ export class Escena {
 			ctx.globalAlpha = 1;
 		}
 
+		if (!p.diario.includes('eco') && !quieto) this.ondas(ctx, u0, v0, t);
 		for (const id of senales) this.senal(ctx, id, u0, v0, quieto ? 0 : t);
 		if (!quieto) this.aire(ctx, visibles, u0, v0, dt);
 	}
@@ -247,7 +259,12 @@ export class Escena {
 		const v = Math.round(o.v) - v0;
 		if (q.id === 'piedra') {
 			this.sombraPies(ctx, u, v, 14);
-			return this.poner(ctx, q.pieza(quieto), u, v);
+			const hace = this.reloj - this.golpe.t;
+			// Al golpear se le va encima un instante; al recibir, destella.
+			const e = this.golpe.quien === 'yo' && hace < 0.22 ? 5 : 0;
+			this.poner(ctx, q.pieza(quieto), u - e, v + e, 0, false, this.golpe.quien === 'piedra' && hace < 0.14);
+			if (this.enDuelo) this.vidas(ctx, u, v - 46, this.golpe.rival);
+			return;
 		}
 		this.sombraPies(ctx, u, v);
 		this.poner(ctx, q.pieza(quieto), u, v, 0, q.espejo);
@@ -256,7 +273,7 @@ export class Escena {
 	private viajero(ctx: CanvasRenderingContext2D, u0: number, v0: number, sombra: number): void {
 		const o = aIso(this.yo.x, this.yo.y);
 		const u = Math.round(o.u) - u0;
-		const v = Math.round(o.v) - v0;
+		const v = Math.round(o.v - alza(this.yo.x, this.yo.y)) - v0;
 		if (sombra) this.sombraPies(ctx, u, v);
 		if (!this.atlas) {
 			// Mientras llegan las piezas: una figurita sencilla que ya camina.
@@ -272,7 +289,76 @@ export class Escena {
 		}
 		const { andar, vista, fotograma } = this.pose;
 		const dibujada = DEL_OTRO_LADO[vista];
-		this.poner(ctx, `v-${andar}-${dibujada ?? vista}-${fotograma}`, u, v, 0, !!dibujada);
+		this.poner(ctx, `v-${andar}-${dibujada ?? vista}-${fotograma}`, u, v, 0, !!dibujada, this.golpe.quien === 'yo' && this.reloj - this.golpe.t < 0.14);
+	}
+
+	private enDuelo = false;
+	private reloj = 0;
+
+	/** Sigue el entrenamiento para mostrar quién recibió el golpe. */
+	private duelo(p: Partida, t: number): void {
+		this.reloj = t;
+		if (p.combate && !this.enDuelo) Object.assign(this.golpe, { quien: '', vida: p.vida, rival: p.rival });
+		if (this.enDuelo || p.combate) {
+			if (p.rival < this.golpe.rival) Object.assign(this.golpe, { quien: 'piedra', t });
+			else if (p.vida < this.golpe.vida) Object.assign(this.golpe, { quien: 'yo', t });
+			this.golpe.vida = p.vida;
+			this.golpe.rival = p.rival;
+			this.andar.mirar(-Math.PI / 2);
+		}
+		this.enDuelo = p.combate;
+	}
+
+	/** Lo que alcanza tu golpe (turquesa) y dónde caerá el suyo (rojo) o su guardia (ámbar). */
+	private casillasDeDuelo(ctx: CanvasRenderingContext2D, p: Partida, u0: number, v0: number, t: number): void {
+		const [x, y] = CLARO;
+		const fase = p.turno % 3;
+		const pinta = (cy: number, color: string, fuerza: number) => {
+			const o = aIso(x + 0.5, cy + 0.5);
+			const u = Math.round(o.u) - u0;
+			const v = Math.round(o.v) - v0;
+			ctx.fillStyle = color;
+			ctx.globalAlpha = fuerza;
+			for (let k = 0; k < 11; k++) {
+				const m = (k < 6 ? k : 10 - k) * 2 + 1;
+				ctx.fillRect(u - m, v - 5 + k, m * 2, 1);
+			}
+			ctx.globalAlpha = 1;
+			this.rombo(ctx, u, v, 0, color);
+		};
+		pinta(y - 1, fase === 1 && p.distancia === 2 ? '#ffc94d' : '#7ff5e4', 0.35);
+		if (fase !== 1 && p.distancia === 1) pinta(y, '#f0503c', (fase === 2 ? 0.5 : 0.32) + Math.sin(t * 6) * 0.1);
+	}
+
+	private vidas(ctx: CanvasRenderingContext2D, u: number, v: number, quedan: number): void {
+		for (let n = 0; n < 4; n++) {
+			ctx.fillStyle = TINTA;
+			ctx.fillRect(u - 12 + n * 6, v, 6, 6);
+			ctx.fillStyle = n < quedan ? '#f0503c' : '#8d6871';
+			ctx.fillRect(u - 11 + n * 6, v + 1, 4, 4);
+			if (n < quedan) {
+				ctx.fillStyle = '#ffb199';
+				ctx.fillRect(u - 11 + n * 6, v + 1, 2, 1);
+			}
+		}
+	}
+
+	/** Los dos golpes que se oyen en la baranda, hasta que se ajusta la varilla. */
+	private ondas(ctx: CanvasRenderingContext2D, u0: number, v0: number, t: number): void {
+		const [x, y] = this.mundo.mapa.ancla('baranda').tile;
+		const o = aIso(x + 0.5, y + 1.4);
+		const ciclo = (t % 2.6) / 2.6;
+		for (const [k, color] of [[ciclo, '#ffd66b'], [ciclo - 0.2, '#f0503c']] as const) {
+			if (k < 0 || k > 0.4) continue;
+			const r = 4 + (k / 0.4) * 16;
+			ctx.fillStyle = color;
+			ctx.globalAlpha = 1 - k / 0.4;
+			for (let n = 0; n < 40; n++) {
+				const a = (n / 40) * Math.PI * 2;
+				ctx.fillRect(Math.round(o.u + Math.cos(a) * r) - u0, Math.round(o.v - 8 + (Math.sin(a) * r) / 2) - v0, 2, 1);
+			}
+			ctx.globalAlpha = 1;
+		}
 	}
 
 	private sombraPies(ctx: CanvasRenderingContext2D, u: number, v: number, mas = 0): void {
@@ -289,6 +375,12 @@ export class Escena {
 				ctx.fillRect(u + (sx > 0 ? x : -x - 2), v + (sy > 0 ? 5 - k : k - 6), 2, 1);
 			}
 		}
+	}
+
+	/** Dónde está hoy un lugar del pueblo: Nela y Galo pasean. */
+	lugar(id: string): { x: number; y: number } {
+		const [x, y] = this.mundo.mapa.ancla(id).tile;
+		return this.vecinos.find((q) => q.id === id) ?? { x: x + 0.5, y: y + 0.5 };
 	}
 
 	private senal(ctx: CanvasRenderingContext2D, id: string, u0: number, v0: number, t: number): void {

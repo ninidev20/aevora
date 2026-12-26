@@ -14,7 +14,7 @@ import math
 import os
 import sys
 import numpy as np
-from PIL import Image, ImageEnhance
+from PIL import Image, ImageDraw, ImageEnhance
 from scipy import ndimage
 import gente
 import piedra
@@ -23,6 +23,8 @@ import viajero
 RAIZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 TINTA = (55, 19, 50)
 ESCALA = 0.75
+PUENTE = (134, 1.3)  # ancho en px y cuánto se estira a lo alto
+HUNDE = 8
 
 
 def leer(carpeta):
@@ -199,6 +201,33 @@ def piezas(L):
             x, y = al.integers(0, 20), al.integers(0, 12)
             a[y, x : x + al.integers(1, 3)] = (*tonos[al.integers(0, 3)], 255)
         d[f'z-{id}'] = Image.fromarray(a, 'RGBA'), [11, 6]
+
+    # El puente cruza hacia el otro lado y se estira un poco a lo alto para que su base siga la casilla.
+    # Va en dos capas: el tablero con la baranda de atrás, y la de adelante, que tapa los pies.
+    im = L['puente']
+    x0, y0 = 336, 511  # esquina de la pieza en la lámina 10b
+    frente = Image.new('L', im.size)
+    borde = [(480, 1010), (480, 792), (592, 792), (640, 742), (720, 692), (800, 657), (870, 634), (960, 630), (1062, 652), (1062, 580), (1165, 580), (1165, 1010)]
+    ImageDraw.Draw(frente).polygon([(x - x0, y - y0) for x, y in borde], fill=255)
+    paso = im.width / PUENTE[0]
+    a = np.array(im)
+    delante, detras = a.copy(), a.copy()
+    delante[np.asarray(frente) == 0] = 0
+    entero = lambda z: Image.fromarray(z, 'RGBA').resize((im.width, round(im.height * PUENTE[1])), Image.Resampling.NEAREST).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    q = entero(a).convert('RGB').quantize(20, method=Image.Quantize.MEDIANCUT, kmeans=3)
+    # El apoyo es la esquina de abajo de la huella (8 × 3 casillas). Los estribos se hunden en la
+    # orilla lo que diga HUNDE, y la línea del suelo los corta con su contorno.
+    for nombre, z in (('puente', detras), ('puente-frente', delante)):
+        g = entero(z)
+        f, (px, py) = pixelar(g, (im.width - (540 - x0), g.height), paso, 20, paleta=q)
+        f = np.array(f)
+        lila = (f[:, :, 3] > 0) & (f[:, :, 2].astype(int) > f[:, :, 0].astype(int) + 8)
+        f[lila] = (*TINTA, 255)
+        yy, xx = np.mgrid[0 : f.shape[0], 0 : f.shape[1]]
+        suelo = py - HUNDE - np.ceil(np.abs(xx - px) / 2)
+        f[yy > suelo] = 0
+        f[(yy == suelo) & (f[:, :, 3] > 0)] = (*TINTA, 255)
+        d[nombre] = Image.fromarray(f, 'RGBA'), [px, py - HUNDE]
 
     # La rueda mira de frente en la lámina: se acuesta sobre la pared izquierda del molino. Ocho
     # rayos, así que seis cuadros cubren un octavo de vuelta. Va dos veces para darle grosor.

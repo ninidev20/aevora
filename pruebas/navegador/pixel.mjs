@@ -1,5 +1,5 @@
-// La muestra en pixel art en un Chrome de verdad, con pantalla de celular y dedos: caminar tocando,
-// arrastrar, pellizcar, hablar con Nela y hornear. También metida en un marco, como la abre la app
+// El pueblo en pixel art en un Chrome de verdad, con pantalla de celular y dedos: caminar tocando,
+// arrastrar, pellizcar, hablar con Nela, hornear, minimapa, puente, diario, folio y entrenamiento. También metida en un marco, como la abre la app
 // de Claude. Se corre en GitHub Actions: bun run pagina && node pruebas/navegador/pixel.mjs
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -52,10 +52,11 @@ for (const [nombre, w, h, dpr, ruta] of [['390', 390, 844, 3, '/p'], ['360', 360
 
 	// Tocar el suelo camina hasta esa casilla.
 	const antes = await donde();
-	const meta = [antes[0] + 2, antes[1] + 3];
+	const meta = [antes[0] + 1, antes[1] - 5];
 	const q = await f.evaluate(([x, y]) => window.muestra.pantallaDe(x, y), meta);
 	await tocar(q.x, q.y);
 	await p.waitForTimeout(500);
+	prueba('empieza en la entrada con «Cerca de aquí»', String(antes) === '124,298');
 	prueba('camina al tocar', await f.evaluate(() => window.muestra.yo.estado === 'caminando'));
 	await foto(p, `${nombre}-caminando`);
 	await quieto(f);
@@ -66,8 +67,8 @@ for (const [nombre, w, h, dpr, ruta] of [['390', 390, 844, 3, '/p'], ['360', 360
 		const cdp = await c.newCDPSession(p);
 		const toque = (type, puntos) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: puntos.map(([x, y], id) => ({ x, y: y + oy, id })) });
 		const v0 = await f.evaluate(() => window.muestra.vista.u);
-		await toque('touchStart', [[w * 0.7, h * 0.4]]);
-		for (let k = 1; k <= 10; k++) await toque('touchMove', [[w * 0.7 - k * 12, h * 0.4]]);
+		await toque('touchStart', [[w * 0.7, h * 0.45]]);
+		for (let k = 1; k <= 10; k++) await toque('touchMove', [[w * 0.7 - k * 12, h * 0.45]]);
 		const v1 = await f.evaluate(() => window.muestra.vista.u);
 		await toque('touchEnd', []);
 		prueba('arrastrar mueve la vista', v1 - v0 > 20, `${Math.round(v1 - v0)} px`);
@@ -78,7 +79,7 @@ for (const [nombre, w, h, dpr, ruta] of [['390', 390, 844, 3, '/p'], ['360', 360
 		for (let k = 1; k <= 8; k++) await toque('touchMove', [[w * 0.4 - k * 8, h * 0.4], [w * 0.6 + k * 8, h * 0.4]]);
 		await toque('touchEnd', []);
 		prueba('pellizcar acerca', (await f.evaluate(() => window.muestra.escala)) > e0);
-		while ((await f.evaluate(() => window.muestra.escala)) > e0) await f.click('.zoom button:last-child');
+		while ((await f.evaluate(() => window.muestra.escala)) > e0) await f.click('.zoom button:first-child');
 	}
 
 	// Hablar con Nela: se toca a ella, el personaje va y sale su tarjeta.
@@ -125,6 +126,54 @@ for (const [nombre, w, h, dpr, ruta] of [['390', 390, 844, 3, '/p'], ['360', 360
 	const giran = await f.evaluate(() => new Promise((ok) => { const v = window.muestra.vecinos, a = v.map((q) => [q.x, q.y]), se = new Set(); const t = performance.now(); const m = setInterval(() => { v.forEach((q, i) => Math.hypot(q.x - a[i][0], q.y - a[i][1]) > 0.3 && se.add(q.id)); if (se.size === 3 || performance.now() - t > 20000) { clearInterval(m); ok([...se].sort().join()); } }, 60); }));
 	prueba('los tres pasean', giran === 'galo,nela,piedra', giran);
 	await foto(p, `${nombre}-paseo`);
+
+	// El minimapa lleva a donde se toca, y el puente se cruza por encima.
+	const enMini = await f.evaluate(() => { const c = document.querySelector('.mini'), r = c.getBoundingClientRect(); return { x: r.left + ((107.5 - 88 - (281.5 - 228) + 76) / c.width) * r.width, y: r.top + (((107.5 - 88 + 281.5 - 228) / 2 + 6) / c.height) * r.height }; });
+	await tocar(enMini.x, enMini.y);
+	await p.waitForTimeout(150);
+	const rumbo = await f.evaluate(() => window.muestra.yo.destino);
+	prueba('tocar el minimapa camina hasta ahí', !!rumbo && Math.hypot(rumbo[0] - 107, rumbo[1] - 281) < 3, String(rumbo));
+	await quieto(f);
+	await f.evaluate(() => window.muestra.caminarA([91, 281]));
+	await f.waitForFunction(() => window.muestra.yo.x < 98, null, { timeout: 20000, polling: 30 });
+	await foto(p, `${nombre}-puente`);
+	await quieto(f);
+	prueba('cruza el puente', String(await donde()) === '91,281');
+
+	// Diario, folio y entrenamiento con los paneles del juego.
+	await f.click('nav button:has-text("Diario")');
+	prueba('el diario tiene las notas', /dos golpes/.test(await f.locator('[role=dialog]').textContent()) && /Primera hornada/.test(await f.locator('[role=dialog]').textContent()));
+	await foto(p, `${nombre}-diario`);
+	await f.click('[role=dialog] button:has-text("Cerrar")');
+	await f.evaluate(() => window.muestra.caminarA(window.muestra.mapa.ancla('mesa_molino').tile));
+	await quieto(f);
+	await f.click('.opciones button:text-is("Abrir folio")', { timeout: 5000 });
+	await f.click('[role=dialog] button:text-is("sei")');
+	await f.click('[role=dialog] button:text-is("velar")');
+	await f.click('[role=dialog] button:text-is("ri")');
+	await f.click('[role=dialog] button:has-text("Lanzar")');
+	prueba('el folio mueve la rueda', await f.evaluate(() => window.muestra.sesion.estado.partida.diario.includes('magia')));
+	await foto(p, `${nombre}-folio`);
+	await f.click('[role=dialog] button:text-is("Cerrar folio")');
+	await f.evaluate(() => window.muestra.caminarA(window.muestra.mapa.ancla('arco_pueblo').tile));
+	await quieto(f);
+	await f.click('.opciones button:text-is("Entrenar")', { timeout: 5000 });
+	await f.click('.opciones button:text-is("Empezar")');
+	await p.waitForTimeout(300);
+	await quieto(f);
+	await p.waitForTimeout(3000);
+	await foto(p, `${nombre}-sendero`);
+	for (const a of ['Atacar', 'Cubrirse', 'Cubrirse', 'Atacar']) if (await f.evaluate(() => window.muestra.sesion.estado.partida.combate)) await f.click(`.opciones button:text-is("${a}")`);
+	prueba('se gana el entrenamiento', await f.evaluate(() => window.muestra.sesion.estado.partida.victorias === 1));
+	await f.click('.opciones button:text-is("Volver al sendero")');
+
+	// Al volver a abrir, la partida sigue donde estaba.
+	if (ruta === '/p') {
+		const fin = await donde();
+		await p.reload();
+		await f.waitForFunction(() => window.muestra?.medidas.piezas > 0);
+		prueba('guarda la partida y el lugar', String(await donde()) === String(fin) && (await f.evaluate(() => window.muestra.sesion.estado.partida.pan === 1 && window.muestra.sesion.estado.partida.diario.length >= 6)), String(await donde()));
+	}
 
 	// Fluidez caminando con el procesador cuatro veces más lento.
 	const lento = await c.newCDPSession(p);

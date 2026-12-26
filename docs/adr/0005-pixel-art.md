@@ -17,3 +17,7 @@ Fecha: 2026-12-26. Decisión de Ricardo: rehacer bien Aevora en pixel art, con a
 - La losa sigue la cuadrícula de casillas, como en la lámina 02.
 - El suelo no usa imágenes: se calcula por píxel y se guarda por cuadros. Pesa solo su código.
 - Ricardo aprobó la caminata del Viajero (26 dic 2026). Nela, Galo y la piedra con cristales siguen la misma regla. La piedra mide 40 px en su cuadrícula real; como Arais la dibujó solo de frente, camina de lado. Sus paseos por la plaza son propuesta de Klarihel.
+- Ricardo eligió seguir con el pueblo completo (26 dic 2026). La muestra cubre el bloque de 76 × 76 (88,228 a 163,303) y usa los paneles del juego (diario, folio, entrenamiento, «Cerca de aquí»), con otro marco y colores por variables. El arte en vivo no cambia.
+- El puente de piedra de la lámina 10b mide 8 × 3 casillas; las otras filas del puente viejo vuelven a ser canal. Se cruza por la fila del medio y los pies suben con el tablero.
+- La piedra con cristales es la rival del entrenamiento, en el claro del sendero. La colocación de casas y objetos es propuesta de Klarihel.
+- Sin lámina de Arais: compuerta, mesa del molino y caja de servicio. La compuerta es un dibujo provisional; las otras dos usan sus cajas.

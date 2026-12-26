@@ -17,7 +17,8 @@ interface Rutina {
 export const RUTINAS: Record<Id, Rutina> = {
 	nela: { puntos: [[115.7, 265.8], [117.7, 265.8], [117.7, 267.9]], ritmo: 1.5, pausa: 4 },
 	galo: { puntos: [[116.5, 259.8], [113.4, 259.8], [113.4, 258]], ritmo: 1.6, pausa: 5 },
-	piedra: { puntos: [[118.3, 272.3], [115.3, 275.3]], ritmo: 0.75, pausa: 3.5 }
+	// En el sendero, pasado el arco.
+	piedra: { puntos: [[125.5, 241.5], [128.5, 238.5]], ritmo: 0.75, pausa: 3.5 }
 };
 const APURO = 2.3;
 const CERCA = 2.2;
@@ -85,6 +86,22 @@ export class Vecino {
 			this.meta += this.ida;
 		}
 		if (this.andar(dt * r.ritmo) && (this.meta === 0 || this.meta === r.puntos.length - 1)) this.espera = r.pausa;
+	}
+
+	/** En el entrenamiento va derecho a su casilla y se planta de frente. */
+	plantar(x: number, y: number, dt: number): void {
+		this.reloj += dt;
+		const dx = x - this.x;
+		const dy = y - this.y;
+		const d = Math.hypot(dx, dy);
+		this.andando = d > 0.01;
+		if (!this.andando) return;
+		const k = Math.min(1, (dt * 4) / d);
+		[this.x, this.y] = [this.x + dx * k, this.y + dy * k];
+		this.girar(dx, dy);
+		const q = aIso(dx * k, dy * k);
+		this.fase += (Math.hypot(q.u, q.v) / paso.piedra) * 8;
+		this.espera = 1.5;
 	}
 
 	private en(p: Punto): boolean {

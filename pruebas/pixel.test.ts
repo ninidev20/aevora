@@ -3,15 +3,16 @@
 import { expect, test } from 'bun:test';
 import atlas from '../src/pixel/atlas.json';
 import { Andar, PASEO, porCuadro } from '../src/pixel/andar';
-import { ACEQUIA, COSAS, crearMundo, LIMITE, sueloEn } from '../src/pixel/mundo';
+import { ACEQUIA, alza, COSAS, crearMundo, LIMITE, PUENTE, sueloEn } from '../src/pixel/mundo';
+import { aMini, deMini } from '../src/pixel/minimapa';
 import { aIso, deIso } from '../src/pixel/suelo';
 import { RUTINAS, Vecino } from '../src/pixel/vecinos';
 import { Caminante } from '../src/nucleo/movimiento';
 import type { Casilla } from '../src/nucleo/mapa';
 
 const { mapa, cosas } = crearMundo();
-const INICIO: Casilla = [120, 269];
-const ANCLAS = ['nela', 'galo', 'horno', 'baranda', 'patio_bruma', 'corredor_seco', 'caja_servicio', 'pasarela_molino', 'compuerta_vieja'];
+const INICIO: Casilla = mapa.ancla('inicio').tile;
+const ANCLAS = ['nela', 'galo', 'horno', 'baranda', 'patio_bruma', 'corredor_seco', 'caja_servicio', 'pasarela_molino', 'compuerta_vieja', 'mesa_molino', 'arco_pueblo'];
 
 test('nada de lo colocado se encima', () => {
 	const visto = new Map<string, string>();
@@ -28,7 +29,7 @@ test('nada de lo colocado se encima', () => {
 });
 
 test('nada tapa el canal, el puente ni las calles de la plaza', () => {
-	for (const c of COSAS.filter((k) => k.bloquea && k.id !== 'compuerta')) expect(['~', '=']).not.toContain(mapa.terreno(c.i, c.j));
+	for (const c of COSAS.filter((k) => k.bloquea && k.id !== 'compuerta')) expect(`${c.id} ${c.i},${c.j} ${sueloEn(mapa, c.i + 0.5, c.j + 0.5)}`).not.toMatch(/agua|puente|acequia/);
 });
 
 test('todas las piezas están en el atlas', () => {
@@ -58,10 +59,20 @@ test('se camina del inicio a cada ancla y de vuelta, sin pisar nada', () => {
 	}
 });
 
-test('se cruza el puente y nadie sale de la muestra', () => {
-	const yo = new Caminante(mapa, INICIO);
-	expect(yo.irA([92, 281])).toEqual([92, 281]);
+test('el pueblo mide 76 × 76, el puente se cruza por el tablero y nadie sale', () => {
 	const [x0, y0, x1, y1] = LIMITE;
+	expect([x1 - x0 + 1, y1 - y0 + 1]).toEqual([76, 76]);
+	const yo = new Caminante(mapa, INICIO);
+	expect(yo.irA([90, 281])).toEqual([90, 281]);
+	let alto = 0;
+	for (let n = 0; n < 60 * 90 && yo.estado === 'caminando'; n++) {
+		yo.avanzar(1 / 60);
+		if (yo.x > PUENTE.i && yo.x < PUENTE.i + PUENTE.a) expect(yo.casilla[1]).toBe(PUENTE.j + 1);
+		alto = Math.max(alto, alza(yo.x, yo.y));
+	}
+	expect(yo.casilla).toEqual([90, 281]);
+	expect(alto).toBeGreaterThan(20);
+	expect(alza(...INICIO)).toBe(0);
 	for (let x = x0 - 1; x <= x1 + 1; x++) for (const y of [y0 - 1, y1 + 1]) expect(mapa.bloqueada(x, y)).toBe(true);
 	for (let y = y0 - 1; y <= y1 + 1; y++) for (const x of [x0 - 1, x1 + 1]) expect(mapa.bloqueada(x, y)).toBe(true);
 });
@@ -142,4 +153,29 @@ test('si vas a hablarles vuelven a su puesto, y si te acercas se paran a mirarte
 	const d = { x: p.x + 1, y: p.y, destino: null };
 	for (let k = 0; k < 600; k++) p.actualizar(1 / 60, d);
 	expect([p.x, p.y]).toEqual([...RUTINAS.piedra.puntos[0]]);
+});
+
+test('cada casa tiene su puerta al alcance y no hay rincones donde quedarse encerrado', () => {
+	const visto = new Set<string>();
+	const cola: [number, number][] = [[...INICIO] as [number, number]];
+	while (cola.length) {
+		const [x, y] = cola.pop()!;
+		const k = `${x},${y}`;
+		if (visto.has(k) || mapa.bloqueada(x, y)) continue;
+		visto.add(k);
+		cola.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+	}
+	const encerradas: string[] = [];
+	for (let y = LIMITE[1]; y <= LIMITE[3]; y++) for (let x = LIMITE[0]; x <= LIMITE[2]; x++) if (!mapa.bloqueada(x, y) && !visto.has(`${x},${y}`)) encerradas.push(`${x},${y}`);
+	expect(encerradas).toEqual([]);
+	for (const c of COSAS.filter((k) => k.sombra === 'casa')) expect(`${c.id} ${c.i},${c.j} ${[0, 1, 2, 3].some((n) => visto.has(`${c.i + c.a},${c.j + n}`))}`).toEndWith('true');
+});
+
+test('el minimapa va y vuelve entre casillas y píxeles', () => {
+	for (const [x, y] of [[88.5, 228.5], [124.5, 298.5], [163.5, 303.5]]) {
+		const p = aMini(x, y);
+		const q = deMini(p.u, p.v);
+		expect(q.x).toBeCloseTo(x);
+		expect(q.y).toBeCloseTo(y);
+	}
 });

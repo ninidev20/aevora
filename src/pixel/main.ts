@@ -1,35 +1,30 @@
-// La muestra en pixel art de la plaza del molino (pixel.html). No toca el juego de siempre: comparte
-// el núcleo (mapa, rutas, movimiento, partida y guardado) y cambia el dibujo.
+// El pueblo del molino en pixel art (pixel.html). No toca el juego de siempre: comparte el núcleo
+// (mapa, rutas, movimiento, partida y guardado) y los paneles, y cambia el dibujo.
 import { mount } from 'svelte';
 import { AJUSTES, Caminante } from '../nucleo/movimiento';
 import type { Casilla } from '../nucleo/mapa';
-import { opciones } from '../nucleo/partida';
+import { LUGARES, opciones } from '../nucleo/partida';
 import { agotada } from '../juego/adornos';
 import { crearSesion } from '../juego/sesion';
 import { almacenDelNavegador } from '../nucleo/guardado';
-import Muestra from './Muestra.svelte';
-import { crearMundo, LIMITE } from './mundo';
+import { deMini, Minimapa } from './minimapa';
+import { alza, CLARO, crearMundo, LIMITE } from './mundo';
+import Pueblo from './Pueblo.svelte';
 import { aIso, deIso } from './suelo';
 import { PASEO, TROTE } from './andar';
 import { Escena, type Vista } from './escena';
 import urlAtlas from './atlas.png?url';
-
-/** Lugares con algo que hacer dentro de la muestra. El folio y el sendero se quedan en el juego. */
-const LUGARES = ['nela', 'galo', 'horno', 'baranda', 'patio_bruma', 'corredor_seco', 'caja_servicio', 'pasarela_molino', 'compuerta_vieja'];
-const visibles = new Set(LUGARES);
-/** Aparece entre el molino y el pozo: en un celular se ven los dos de entrada. */
-const INICIO: Casilla = [120, 269];
 
 const mundo = crearMundo();
 const { mapa } = mundo;
 // La muestra guarda aparte: no toca la partida del juego.
 const real = almacenDelNavegador();
 const almacen = real && { getItem: (k: string) => real.getItem(`pixel.${k}`), setItem: (k: string, v: string) => real.setItem(`pixel.${k}`, v) };
-const sesion = crearSesion({ mapa, inicio: INICIO, almacen, caminar: (c) => caminarA(c) });
-if (sesion.estado.partida.combate || sesion.estado.panel) sesion.cerrar();
+const sesion = crearSesion({ mapa, inicio: mapa.ancla('inicio').tile, almacen, caminar: (c) => caminarA(c) });
 const yo = new Caminante(mapa, sesion.casillaInicial);
 yo.rumbo = Math.PI / 4;
 const escena = new Escena(mundo, yo);
+const mini = new Minimapa(mapa);
 
 const lienzo = document.querySelector<HTMLCanvasElement>('#pixel')!;
 const ctx = lienzo.getContext('2d', { alpha: false })!;
@@ -66,14 +61,16 @@ addEventListener('resize', ajustar);
 const objetivo = () => {
 	const p = aIso(yo.x, yo.y);
 	// Con la tarjeta abierta, el personaje queda más arriba para que no lo tape.
-	const sube = sesion.estado.ancla && visibles.has(sesion.estado.ancla) ? vista.h * 0.12 : 0;
+	const sube = sesion.estado.ancla || sesion.estado.panel === 'duelo' ? vista.h * 0.12 : 0;
 	const a = aIso(LIMITE[0], LIMITE[3]);
 	const b = aIso(LIMITE[2], LIMITE[1]);
-	return { u: Math.max(a.u, Math.min(b.u, p.u + mirar.u)), v: p.v - 15 + mirar.v + sube };
+	return { u: Math.max(a.u, Math.min(b.u, p.u + mirar.u)), v: p.v - 15 - alza(yo.x, yo.y) + mirar.v + sube };
 };
 Object.assign(vista, objetivo());
 
 function caminarA(c: Casilla) {
+	if (!sesion.puedeCaminar()) return;
+	if (sesion.estado.cerca) sesion.mostrarCerca(false);
 	mirar.u = 0;
 	mirar.v = 0;
 	const [x0, y0, x1, y1] = LIMITE;
@@ -191,6 +188,7 @@ function conTeclas() {
 const medidas = { primerCuadro: 0, piezas: 0, sueloCompleto: 0, cuadros: 0 };
 let antes = performance.now();
 let t = 0;
+let peleaba = false;
 function cuadro(ahora: number) {
 	const dt = Math.min(0.25, Math.max(0, (ahora - antes) / 1000));
 	antes = ahora;
@@ -208,9 +206,13 @@ function cuadro(ahora: number) {
 		vista.v += (o.v - vista.v) * k;
 	}
 	const p = sesion.estado.partida;
-	const senales = LUGARES.filter((id) => id !== sesion.estado.ancla && !agotada(p, id) && opciones(p, id).length > 0);
+	const senales = LUGARES.filter((id) => id !== sesion.estado.ancla && !agotada(p, id) && (opciones(p, id).length > 0 || id === 'mesa_molino') && !p.combate);
+	// El entrenamiento es en el claro, con la piedra enfrente.
+	if (p.combate && !peleaba) yo.irA([...CLARO]);
+	peleaba = p.combate;
 	const hechos = escena.suelo.hechos;
 	escena.dibujar(ctx, vista, t, dt, p, senales, reducido.matches, medidas.cuadros === 0 ? 40 : 9);
+	mini.dibujar(yo, vista, senales.map((id) => escena.lugar(id)), t);
 	medidas.cuadros++;
 	if (!medidas.primerCuadro) medidas.primerCuadro = performance.now();
 	if (!medidas.sueloCompleto && hechos === escena.suelo.hechos && medidas.cuadros > 1) medidas.sueloCompleto = performance.now();
@@ -218,7 +220,11 @@ function cuadro(ahora: number) {
 	requestAnimationFrame(cuadro);
 }
 requestAnimationFrame(cuadro);
-mount(Muestra, { target: document.querySelector<HTMLElement>('#encima')!, props: { sesion, zoom, visibles } });
+const irEnMini = (u: number, v: number) => {
+	const p = deMini(u, v);
+	if (p.x >= LIMITE[0] && p.y >= LIMITE[1] && p.x <= LIMITE[2] + 1 && p.y <= LIMITE[3] + 1) caminarA([Math.floor(p.x), Math.floor(p.y)]);
+};
+mount(Pueblo, { target: document.querySelector<HTMLElement>('#encima')!, props: { sesion, zoom, mini, irEnMini } });
 
 const im = new Image();
 im.onload = () => {

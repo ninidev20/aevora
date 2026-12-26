@@ -1,13 +1,14 @@
-// La plaza del molino para la muestra en pixel art. Usa el mismo arco, la misma escala, las mismas
+// El pueblo del molino en pixel art, sus 76 × 76 casillas. Usa el mismo arco, la misma escala, las mismas
 // anclas y el mismo movimiento del juego: solo cambian el dibujo y lo que se coloca encima.
 // La colocación de casas, árboles y objetos es propuesta de Klarihel.
 import datos from '../../datos/mundo-arco-01.json';
 import kit from '../../datos/molino-kit.json';
 import { escalarMundo } from '../nucleo/escala';
 import { Mapa, type DatosMundo } from '../nucleo/mapa';
+import { PUEBLO } from '../nucleo/pueblo';
 
-/** Lo que se puede recorrer en la muestra: [x0, y0, x1, y1], inclusivo. Alrededor hay bosque. */
-export const LIMITE = [90, 246, 158, 302] as const;
+/** El pueblo del molino, 76 × 76: [x0, y0, x1, y1], inclusivo. Alrededor hay bosque. */
+export const LIMITE = PUEBLO;
 /** Centro de la plaza (el pozo ocupa 127-128, 273-274). */
 export const CENTRO = { x: 128, y: 274 };
 
@@ -25,6 +26,19 @@ export const ACEQUIA: readonly [number, number][] = [
 /** Por dónde corre el agua, de la compuerta a la rueda. */
 export const CAUCE: readonly [number, number][] = [[102, 247.5], [104.5, 247.5], [104.5, 265.5], [113, 265.5]];
 const enAcequia = new Set(ACEQUIA.map(([x, y]) => x * 4096 + y));
+/** El puente de piedra: huella y altura del tablero (px) a lo largo de x. Se cruza por el medio. */
+export const PUENTE = { i: 94, j: 280, a: 8, b: 3 } as const;
+const TABLERO = [[93.2, 0], [94, 9], [94.8, 21], [97.2, 29], [98.5, 26], [100.3, 22], [101.9, 8], [102.8, 0]] as const;
+/** Cuánto sube el suelo bajo los pies: solo sobre el puente. */
+export function alza(x: number, y: number): number {
+	if (y < PUENTE.j || y > PUENTE.j + PUENTE.b || x <= TABLERO[0][0] || x >= TABLERO[7][0]) return 0;
+	const n = TABLERO.findIndex((p) => p[0] > x);
+	const [ax, ah] = TABLERO[n - 1];
+	const [bx, bh] = TABLERO[n];
+	return ah + ((bh - ah) * (x - ax)) / (bx - ax);
+}
+/** Donde se entrena: el claro del sendero, pasado el arco. La piedra queda al norte. */
+export const CLARO: readonly [number, number] = [126, 243];
 const enPasarela = (x: number, y: number) => x === 104 && (y === 250 || y === 251);
 
 export interface Cosa {
@@ -102,7 +116,7 @@ export const COSAS: readonly Cosa[] = [
 	cosa('banco', 138, 274),
 	// Muro del pueblo, con la entrada al norte.
 	...muro(106, 5, 248),
-	...muro(133, 8, 248),
+	...muro(133, 10, 248),
 	cosa('arco', 123, 248, { libres: [[1, 0], [2, 0], [3, 0], [4, 0]], sombra: null }),
 	// Árboles.
 	cosa('arbol-oro', 139, 251),
@@ -115,14 +129,13 @@ export const COSAS: readonly Cosa[] = [
 	cosa('arbol-oro', 131, 291),
 	cosa('manzano', 111, 251),
 	cosa('cerezo', 131, 253),
-	cosa('manzano', 139, 298),
-	cosa('arbol-oro', 156, 287),
-	cosa('pino', 108, 295),
+	cosa('manzano', 146, 301),
+	cosa('arbol-oro', 152, 295),
 	cosa('cerezo', 104, 289),
 	cosa('arbol-oro', 154, 257),
 	cosa('pino', 144, 252),
 	cosa('manzano', 92, 262),
-	cosa('pino', 92, 292),
+	cosa('pino', 92, 293),
 	cosa('arbol-oro', 92, 272),
 	// Huerto y rincones.
 	cosa('cerca-x', 144, 266),
@@ -131,15 +144,103 @@ export const COSAS: readonly Cosa[] = [
 	cosa('cerca-x', 104, 278),
 	cosa('cerca-x', 106, 278),
 	cosa('cerca-x', 108, 278),
-	cosa('tocon', 109, 292),
+	cosa('tocon', 109, 294),
 	cosa('tronco-y', 146, 294),
-	cosa('roca', 104, 299),
-	cosa('roca', 156, 280),
+	cosa('roca', 105, 296),
+	cosa('roca', 161, 281),
 	cosa('z-bayas', 117, 299),
 	cosa('z-piedras', 134, 298),
 	cosa('z-piedras', 102, 262),
 	// La baranda y la compuerta del canal son anclas del capítulo I.
 	cosa('cerca-x', 110, 272),
+	// Arais no dibujó la caja de servicio ni la mesa del molino: por ahora hacen de ellas sus cajas.
+	cosa('cajas-plaza', 114, 271),
+	cosa('cajas-plaza', 122, 261),
+	// El puente de piedra, en dos capas: se camina entre la baranda de atrás y la de adelante.
+	cosa('puente', PUENTE.i, PUENTE.j - 0.1, { dx: 11, dy: 42, a: PUENTE.a, b: 0.1, bloquea: false, sombra: null }),
+	cosa('puente-frente', PUENTE.i, PUENTE.j + PUENTE.b - 0.1, { dx: 47, dy: 24, a: PUENTE.a, b: 0.1, bloquea: false, sombra: null }),
+	// Al norte del arco: el sendero, el claro de entrenamiento y tres casas.
+	cosa('casa-cal', 107, 236),
+	cosa('casa-roble', 113, 231),
+	cosa('casa-sillar', 135, 234),
+	cosa('casa-cal', 143, 239),
+	cosa('farol', 121, 243),
+	cosa('farol-flor', 131, 243),
+	cosa('farol', 119, 233),
+	cosa('farol-flor', 133, 231),
+	cosa('roca', 115, 243),
+	cosa('tronco-y', 133, 238),
+	cosa('tocon', 121, 236),
+	cosa('barril', 112, 237),
+	cosa('barril', 111, 235),
+	cosa('carreta', 140, 243),
+	cosa('banco', 139, 236),
+	cosa('maceta', 139, 235),
+	cosa('maceta-plaza', 117, 233),
+	cosa('cerca-x', 104, 241),
+	cosa('cerca-x', 106, 241),
+	cosa('cerca-x', 108, 241),
+	cosa('cerca-x', 147, 244),
+	cosa('cerca-x', 149, 244),
+	cosa('cerezo', 118, 230),
+	cosa('cerezo', 134, 243),
+	cosa('manzano', 104, 233),
+	cosa('manzano', 109, 243),
+	cosa('arbol-oro', 131, 229),
+	cosa('arbol-oro', 150, 240),
+	cosa('pino', 103, 245),
+	cosa('pino', 147, 233),
+	cosa('pino', 154, 243),
+	cosa('cerezo', 142, 230),
+	cosa('pino', 156, 232),
+	cosa('manzano', 153, 236),
+	// Huerto de manzanos al este, con su casa.
+	cosa('casa-roble', 158, 268),
+	cosa('manzano', 156, 252),
+	cosa('manzano', 160, 252),
+	cosa('manzano', 156, 256),
+	cosa('manzano', 160, 256),
+	cosa('manzano', 160, 260),
+	cosa('cerca-y', 153, 250),
+	cosa('cerca-y', 153, 252),
+	cosa('cajas-plaza', 157, 263),
+	cosa('barril', 156, 266),
+	cosa('farol-flor', 156, 274),
+	cosa('banco-plaza', 154, 273),
+	// Sureste.
+	cosa('casa-sillar', 157, 286),
+	cosa('casa-cal', 138, 295),
+	cosa('manzano', 153, 291),
+	cosa('cerezo', 150, 298),
+	cosa('pino', 160, 296),
+	cosa('pino', 156, 300),
+	cosa('banco', 142, 296),
+	cosa('maceta-blanca', 137, 298),
+	cosa('cerca-x', 140, 300),
+	cosa('cerca-x', 142, 300),
+	cosa('roca', 160, 291),
+	// Suroeste.
+	cosa('casa-roble', 107, 286),
+	cosa('casa-cal', 114, 294),
+	cosa('barril', 111, 287),
+	cosa('maceta-plaza', 118, 296),
+	cosa('farol', 121, 299),
+	cosa('farol-flor', 131, 301),
+	cosa('banco', 130, 298),
+	cosa('manzano', 110, 300),
+	cosa('cerca-x', 104, 292),
+	cosa('cerca-x', 106, 292),
+	cosa('pino', 103, 299),
+	// La otra orilla, pasado el puente.
+	cosa('farol-flor', 92, 278),
+	cosa('banco', 90, 275),
+	cosa('cerezo', 91, 286),
+	cosa('manzano', 90, 254),
+	cosa('cerezo', 92, 247),
+	cosa('arbol-oro', 90, 239),
+	cosa('pino', 92, 232),
+	cosa('roca', 90, 266),
+	cosa('arbol-oro', 90, 299),
 	cosa('compuerta', 101, 247, { sombra: null }),
 	// Matas (se rodean) y flores bajas (se pisan).
 	...([['z-azalea', 118, 264], ['z-boj', 116, 262], ['z-azalea', 137, 260], ['z-boj', 132, 260], ['z-boj', 139, 260], ['z-azalea', 144, 259], ['z-hortensia', 143, 270], ['z-azalea', 117, 282], ['z-boj', 118, 289], ['z-azalea', 112, 290], ['z-hortensia', 138, 288], ['z-azalea', 132, 287], ['z-boj', 129, 287], ['z-azalea', 123, 286], ['z-azalea', 144, 283], ['z-boj', 151, 286], ['z-azalea', 122, 252], ['z-boj', 130, 256], ['z-azalea', 130, 259], ['z-boj', 107, 260], ['z-azalea', 103, 254], ['z-boj', 103, 270], ['z-boj', 119, 285]] as [string, number, number][]).map((m) => cosa(...m)),
@@ -153,7 +254,7 @@ export function azar(x: number, y: number, s = 0): number {
 	return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-const enCamino = (x: number, y: number) => (x > 122 && x < 130) || (y > 276 && y < 287 && x < 104);
+const enCamino = (x: number, y: number) => (x > 121 && x < 131) || (y > 277 && y < 286 && x < 104);
 
 /** El bosque que cierra la muestra: árboles fuera del límite, sin tapar el canal ni los caminos. */
 export function bosque(terreno: (x: number, y: number) => string): Cosa[] {
@@ -203,6 +304,8 @@ export function crearMundo(): MundoPixel {
 	const puestas = COSAS.filter((c) => !MATAS.has(c.id) || !trasCasa(c.i, c.j));
 	puestas.forEach(bloquear);
 	for (const [x, y] of ACEQUIA) if (!enPasarela(x, y)) col[y][x] = '#';
+	// El canal bajo el puente viejo y las barandas del nuevo: se cruza por la fila del medio.
+	for (let y = 278; y <= 284; y++) for (let x = 94; x <= 101; x++) if (y === PUENTE.j || y === PUENTE.j + 2 || (y !== PUENTE.j + 1 && x > 94 && x < 101)) col[y][x] = '#';
 	const mapa = armar();
 	// Matas y helechos sueltos en la hierba, lejos de los caminos y de las anclas.
 	const verde = (x: number, y: number) => sueloEn(mapa, x, y) === 'pasto';
@@ -232,15 +335,26 @@ function aTramo(x: number, y: number, ax: number, ay: number, bx: number, by: nu
 const LOSAS = [
 	[120, 266, 133, 282], // plaza
 	[133, 269, 136, 280],
-	[124, 226, 129, 266], // calle del norte
+	[124, 243, 129, 266], // calle del norte
 	[124, 282, 129, 324], // calle del sur
-	[136, 275, 153, 280], // calle de la panadería
+	[136, 275, 158, 280], // calle de la panadería
 	[102, 279, 120, 284], // calle del puente
 	[113, 266, 120, 269], // entrada del molino
 	[113, 262, 116, 266]
 ] as const;
 // Senderos de tierra: [ax, ay, bx, by, medio ancho].
 const SENDAS = [
+	[126.5, 243, 126.5, 222, 2.5],
+	[126.5, 238.5, 112, 239.5, 1.2],
+	[112, 239.5, 109, 239.5, 1.2],
+	[126.5, 236, 116.5, 235, 1.1],
+	[126.5, 240, 138.5, 238.5, 1.2],
+	[138.5, 238.5, 145, 243, 1.1],
+	[153, 277, 159.5, 273, 1.2],
+	[156, 278, 158.5, 290.5, 1.2],
+	[128, 299, 139.5, 299, 1.2],
+	[124, 298.5, 116, 298, 1.1],
+	[121, 283, 108.5, 290, 1.1],
 	[113, 267.5, 106, 267.5, 1.3],
 	[115, 262, 118, 260.5, 1.3],
 	[118, 260.5, 103, 251, 1.2],
@@ -261,7 +375,9 @@ export function sueloEn(mapa: Mapa, x: number, y: number): Suelo {
 	const cy = Math.floor(y);
 	const t = mapa.terreno(cx, cy);
 	if (t === '~') return 'agua';
-	if (t === '=' || enPasarela(cx, cy)) return 'puente';
+	if (enPasarela(cx, cy)) return 'puente';
+	// El plano reserva siete casillas de puente; el de piedra ocupa tres y el resto vuelve a ser canal.
+	if (t === '=') return cx > 94 && cx < 101 ? 'agua' : cy >= 279 && cy < 284 ? 'piedra' : 'pasto';
 	if (enAcequia.has(cx * 4096 + cy)) return 'acequia';
 	for (const [ax, ay, bx, by] of LOSAS) if (cx >= ax && cx < bx && cy >= ay && cy < by) return 'piedra';
 	for (const [ax, ay, bx, by, r] of SENDAS) if (aTramo(x, y, ax, ay, bx, by) < r) return 'tierra';
