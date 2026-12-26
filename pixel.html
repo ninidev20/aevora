@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="es">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="theme-color" content="#7fa84f" />
+		<meta name="robots" content="noindex" />
+		<title>Aevora en pixel art · muestra</title>
+		<meta name="claude:search" content="Muestra jugable en pixel art de la plaza del molino de Aevora, un juego de fantasía acogedor en vista isométrica. Se camina tocando el suelo, se habla con los vecinos y se hornea pan. Pueblo con molino, pozo, panadería, cerezos y canal." />
+		<style>
+			* { box-sizing: border-box; }
+			html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #7fa84f; font: 15px/1.35 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+			#pixel { position: fixed; top: 0; left: 0; display: block; image-rendering: pixelated; touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+		</style>
+	</head>
+	<body>
+		<canvas id="pixel" aria-label="Plaza del molino. Toca el suelo para caminar."></canvas>
+		<div id="encima"></div>
+		<noscript>Aevora necesita JavaScript para caminar.</noscript>
+		<script type="module" src="/src/pixel/main.ts"></script>
+	</body>
+</html>

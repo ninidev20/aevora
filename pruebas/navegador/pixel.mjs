@@ -1,0 +1,138 @@
+// La muestra en pixel art en un Chrome de verdad, con pantalla de celular y dedos: caminar tocando,
+// arrastrar, pellizcar, hablar con Nela y hornear. También metida en un marco, como la abre la app
+// de Claude. Se corre en GitHub Actions: bun run pagina && node pruebas/navegador/pixel.mjs
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { gzipSync } from 'node:zlib';
+import { chromium } from 'playwright-core';
+
+mkdirSync('fotos', { recursive: true });
+const pagina = readFileSync('salida/pixel.html');
+const comprimida = gzipSync(pagina);
+const marco = '<!doctype html><meta name="viewport" content="width=device-width"><style>body{margin:0;height:200vh}header{height:56px;background:#333}iframe{border:0;width:100%;height:calc(100vh - 56px);display:block}</style><header></header><iframe id="f" src="/p" sandbox="allow-scripts allow-same-origin"></iframe>';
+const s = createServer((q, r) => {
+	r.setHeader('content-type', 'text/html; charset=utf-8');
+	if (q.url.startsWith('/marco')) return r.end(marco);
+	r.setHeader('content-encoding', 'gzip');
+	r.end(comprimida);
+}).listen(8123);
+const b = await chromium.launch();
+let malas = 0;
+const prueba = (n, ok, d = '') => {
+	console.log(ok ? '✓' : '✗', n, d);
+	if (!ok) malas++;
+};
+async function foto(p, n) {
+	const im = await p.screenshot({ type: 'jpeg', quality: 72 });
+	writeFileSync(`fotos/${n}.jpg`, im);
+	if (process.env.FOTOS_EN_REGISTRO) console.log('FOTO', n, im.toString('base64'));
+}
+const quieto = (f) => f.waitForFunction(() => window.muestra.yo.estado === 'reposo', null, { timeout: 40000, polling: 50 });
+
+for (const [nombre, w, h, dpr, ruta] of [['390', 390, 844, 3, '/p'], ['360', 360, 780, 3, '/p'], ['320', 320, 640, 2, '/p'], ['marco', 390, 844, 3, '/marco'], ['escritorio', 1280, 800, 1, '/p']]) {
+	const movil = nombre !== 'escritorio';
+	const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, isMobile: movil, hasTouch: movil });
+	const p = await c.newPage();
+	const errores = [];
+	p.on('pageerror', (e) => errores.push(e.message));
+	p.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.text()) && errores.push(m.text()));
+	await p.goto('http://localhost:8123' + ruta);
+	const f = ruta === '/p' ? p.mainFrame() : await (await p.waitForSelector('#f')).contentFrame();
+	const oy = ruta === '/p' ? 0 : 56;
+	await f.waitForFunction(() => window.muestra?.medidas.piezas > 0 && window.muestra.medidas.sueloCompleto > 0);
+	console.log(`— ${nombre}`, JSON.stringify(await f.evaluate(() => ({ ...window.muestra.medidas, escala: window.muestra.escala }))));
+	await p.waitForTimeout(400);
+	await foto(p, `${nombre}-inicio`);
+	const tocar = async (x, y) => (movil ? p.touchscreen.tap(x, y + oy) : p.mouse.click(x, y + oy));
+	const donde = () => f.evaluate(() => window.muestra.yo.casilla);
+
+	// Los píxeles del arte caen en píxeles enteros de la pantalla.
+	const nitido = await f.evaluate((d) => { const q = document.querySelector('#pixel'); return (q.getBoundingClientRect().width * d) / q.width; }, dpr);
+	prueba('cada píxel del arte mide un número entero', Math.abs(nitido - Math.round(nitido)) < 0.001, String(nitido));
+
+	// Tocar el suelo camina hasta esa casilla.
+	const antes = await donde();
+	const meta = [antes[0] + 2, antes[1] + 3];
+	const q = await f.evaluate(([x, y]) => window.muestra.pantallaDe(x, y), meta);
+	await tocar(q.x, q.y);
+	await p.waitForTimeout(500);
+	prueba('camina al tocar', await f.evaluate(() => window.muestra.yo.estado === 'caminando'));
+	await foto(p, `${nombre}-caminando`);
+	await quieto(f);
+	prueba('llega a la casilla tocada', String(await donde()) === String(meta), `${antes} → ${await donde()}`);
+
+	if (movil) {
+		// Arrastrar mueve la vista y no hace caminar.
+		const cdp = await c.newCDPSession(p);
+		const toque = (type, puntos) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: puntos.map(([x, y], id) => ({ x, y: y + oy, id })) });
+		const v0 = await f.evaluate(() => window.muestra.vista.u);
+		await toque('touchStart', [[w * 0.7, h * 0.4]]);
+		for (let k = 1; k <= 10; k++) await toque('touchMove', [[w * 0.7 - k * 12, h * 0.4]]);
+		const v1 = await f.evaluate(() => window.muestra.vista.u);
+		await toque('touchEnd', []);
+		prueba('arrastrar mueve la vista', v1 - v0 > 20, `${Math.round(v1 - v0)} px`);
+		prueba('arrastrar no hace caminar', String(await donde()) === String(meta) && (await f.evaluate(() => window.muestra.yo.estado)) === 'reposo');
+		prueba('la página no se desplaza', (await p.evaluate(() => scrollY)) === 0);
+		const e0 = await f.evaluate(() => window.muestra.escala);
+		await toque('touchStart', [[w * 0.4, h * 0.4], [w * 0.6, h * 0.4]]);
+		for (let k = 1; k <= 8; k++) await toque('touchMove', [[w * 0.4 - k * 8, h * 0.4], [w * 0.6 + k * 8, h * 0.4]]);
+		await toque('touchEnd', []);
+		prueba('pellizcar acerca', (await f.evaluate(() => window.muestra.escala)) > e0);
+		while ((await f.evaluate(() => window.muestra.escala)) > e0) await f.click('.zoom button:last-child');
+	}
+
+	// Hablar con Nela: se toca a ella, el personaje va y sale su tarjeta.
+	await f.evaluate(() => window.muestra.caminarA([119, 268]));
+	await quieto(f);
+	await p.waitForTimeout(500);
+	const n = await f.evaluate(() => window.muestra.pantallaDe(113.4, 265.1));
+	await tocar(n.x, n.y - 25);
+	await p.waitForTimeout(200);
+	await quieto(f);
+	await f.waitForSelector('.caja h2', { timeout: 5000 }).catch(() => {});
+	prueba('la tarjeta de Nela sale al llegar', (await f.locator('.caja h2').textContent().catch(() => '')) === 'Nela');
+	await f.click('.caja .opciones button');
+	prueba('Nela contesta', /dos golpes/.test(await f.locator('.caja [role=status]').textContent()));
+	await p.waitForTimeout(500);
+	await foto(p, `${nombre}-nela`);
+
+	// El horno: amasar, leña y pan.
+	await f.evaluate(() => window.muestra.caminarA(window.muestra.mapa.ancla('horno').tile));
+	await quieto(f);
+	await p.waitForTimeout(700);
+	for (const a of ['Amasar', 'Añadir leña', 'Hornear']) await f.click(`.caja .opciones button:text-is("${a}")`);
+	prueba('sale el pan', /Obtienes un pan/.test(await f.locator('.caja [role=status]').textContent()));
+	await p.waitForTimeout(400);
+	await foto(p, `${nombre}-horno`);
+	const cajas = await f.evaluate(() => [...document.querySelectorAll('button, .caja, h1')].map((x) => { const r = x.getBoundingClientRect(); return [x.textContent.trim().slice(0, 20), r.left, r.right, r.bottom, r.height]; }).filter((r) => r[1] < -0.5 || r[2] > innerWidth + 0.5 || r[3] > innerHeight + 0.5));
+	prueba('nada se sale de la pantalla', cajas.length === 0, JSON.stringify(cajas));
+
+	// Fluidez caminando con el procesador cuatro veces más lento.
+	const lento = await c.newCDPSession(p);
+	await lento.send('Emulation.setCPUThrottlingRate', { rate: movil ? 4 : 1 });
+	await f.evaluate(() => window.muestra.caminarA([126, 256]));
+	const cps = await f.evaluate(() => new Promise((ok) => { const a = window.muestra.medidas.cuadros, t = performance.now(); setTimeout(() => ok(((window.muestra.medidas.cuadros - a) * 1000) / (performance.now() - t)), 3000); }));
+	await lento.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+	prueba('va fluido', cps > 25, `${cps.toFixed(0)} cuadros por segundo`);
+	prueba('sin errores', errores.length === 0, errores.join(' | '));
+	await c.close();
+}
+
+// Primera carga con red 4G lenta y procesador cuatro veces más lento.
+{
+	const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+	const p = await c.newPage();
+	const cdp = await c.newCDPSession(p);
+	await cdp.send('Network.enable');
+	await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 });
+	await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+	await p.goto('http://localhost:8123/p');
+	await p.waitForFunction(() => window.muestra?.medidas.piezas > 0 && window.muestra.medidas.sueloCompleto > 0);
+	const m = await p.evaluate(() => window.muestra.medidas);
+	console.log(`CARGA 4G lenta: ${(comprimida.length / 1024).toFixed(0)} KiB · primer cuadro ${(m.primerCuadro / 1000).toFixed(2)} s · piezas ${(m.piezas / 1000).toFixed(2)} s · suelo completo ${(m.sueloCompleto / 1000).toFixed(2)} s`);
+	await c.close();
+}
+await b.close();
+s.close();
+console.log(malas ? `${malas} pruebas fallaron` : 'Todo pasó');
+process.exit(malas ? 1 : 0);

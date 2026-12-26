@@ -53,6 +53,15 @@ Propuesta de Arais (paquete «Aevora-Primera-Jugable»), integrada en el mapa de
 - Las casillas no se ven al explorar. En el claro aparecen el alcance (4 pasos cardinales, turquesa) y los obstáculos (rojo). El botón **Casillas** muestra todo el plano, como el visor de Arais.
 - Carga: el código de la zona (unos 5 KiB comprimidos) se pide solo al abrirla y ya se puede caminar; las piezas llegan de a cuatro, primero el suelo y lo que se ve, luego el campo. Con la base B elegida no se pide la hoja del Viajero. `bun run build` imprime las medidas.
 
+## Muestra en pixel art (rama de prueba)
+
+La plaza del molino en pixel art, aparte del juego: `pixel.html` y `src/pixel/`. No entra en `bun run build`, así que no cambia lo que está en vivo.
+
+- Mismo mapa, anclas, rutas, movimiento, partida y guardado (en una entrada aparte). Cambian el dibujo y lo colocado (`src/pixel/mundo.ts`).
+- Casilla de 32 × 16 px, la mitad exacta de la de siempre; persona de 46 px y casas de 120. El lienzo se agranda por un número entero (`src/pixel/main.ts`), así todos los píxeles miden lo mismo.
+- El suelo se pinta con código (`src/pixel/suelo.ts`). Casas, árboles, objetos y personajes salen de `herramientas/pixel/atlas.py`, que pasa a píxeles el arte que ya había. **Son piezas provisionales** hasta tener las láminas nuevas.
+- `bun run dev` y abrir `/aevora/pixel.html`; `bun run pagina` la deja en un solo archivo (`salida/pixel.html`). `pruebas/navegador/pixel.mjs` la recorre con dedos en Chrome (GitHub Actions).
+
 ## La base B (prueba)
 
 - Seis capas de Arais (`arte/base-b/`, lienzo de 330 × 685 con los pies en 165, 640) que se dibujan en el orden de `avatar.json`: brazo derecho, pierna derecha, pierna izquierda, torso, cabeza y brazo izquierdo (izquierda y derecha de quien mira). `herramientas/base-b/convertir.py` las pasa a WebP (unos 30 KiB las seis) en `public/sprites/base-b/`.
