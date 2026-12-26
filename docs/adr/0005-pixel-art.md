@@ -12,6 +12,7 @@ Fecha: 2026-12-26. Decisión de Ricardo: rehacer bien Aevora en pixel art, con a
 ## Consecuencias
 
 - `herramientas/pixel/atlas.py` saca las piezas de las láminas de Arais (Aevora-Arte-C.zip, fuera del repo por su peso). Cambiar una lámina no cambia el nombre ni el apoyo de la pieza.
-- Las láminas traen personajes quietos en cinco vistas. Caminar y correr se arman por código moviendo piernas, manos y bufanda; las otras tres vistas son reflejos.
+- El Viajero se dibuja en `herramientas/pixel/viajero.py`, píxel por píxel y cuadro por cuadro, con la lámina 03 de modelo (decisión de Ricardo del 26 dic: las animaciones se dibujan, no se mueven recortes). Cinco vistas y tres espejos; reposo, paseo y trote. `src/pixel/andar.ts` ata cada cuadro a la distancia recorrida.
+- El canal de entrada del molino está seco hasta abrir la compuerta, como dice la partida. Su trazado es propuesta de Klarihel.
 - La losa sigue la cuadrícula de casillas, como en la lámina 02.
 - El suelo no usa imágenes: se calcula por píxel y se guarda por cuadros. Pesa solo su código.

@@ -4,3 +4,4 @@ build/
 *.log
 .cloudflare/
 salida
+__pycache__/
