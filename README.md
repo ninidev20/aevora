@@ -59,7 +59,7 @@ La plaza del molino en pixel art, aparte del juego: `pixel.html` y `src/pixel/`.
 
 - Mismo mapa, anclas, rutas, movimiento, partida y guardado (en una entrada aparte). Cambian el dibujo y lo colocado (`src/pixel/mundo.ts`).
 - Casilla de 32 × 16 px, la mitad exacta de la de siempre; persona de 46 px y casas de 120. El lienzo se agranda por un número entero (`src/pixel/main.ts`), así todos los píxeles miden lo mismo.
-- El suelo se pinta con código (`src/pixel/suelo.ts`). Casas, árboles, objetos y personajes salen de `herramientas/pixel/atlas.py`, que pasa a píxeles el arte que ya había. **Son piezas provisionales** hasta tener las láminas nuevas.
+- El suelo se pinta con código (`src/pixel/suelo.ts`). Casas, árboles, objetos y personajes salen de las láminas de Arais (estilo C) con `python3 herramientas/pixel/atlas.py CARPETA`, donde la carpeta es Aevora-Arte-C.zip abierto.
 - `bun run dev` y abrir `/aevora/pixel.html`; `bun run pagina` la deja en un solo archivo (`salida/pixel.html`). `pruebas/navegador/pixel.mjs` la recorre con dedos en Chrome (GitHub Actions).
 
 ## La base B (prueba)

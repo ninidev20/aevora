@@ -106,8 +106,8 @@ export class Escena {
 			const p = aIso(q.x, q.y);
 			if (Math.abs(u - p.u) < 12 && v < p.v + 5 && v > p.v - 50) return q.id;
 		}
-		const h = this.altos.find((a) => a.c.id === 'panaderia-horno')!;
-		return u > h.u - 62 && u < h.u - 18 && v > h.v - 22 && v < h.v + 32 ? 'horno' : null;
+		const h = this.altos.find((a) => a.c.id === 'horno')!;
+		return Math.abs(u - h.u) < 24 && v > h.v - 42 && v < h.v + 14 ? 'horno' : null;
 	}
 
 	dibujar(ctx: CanvasRenderingContext2D, vista: Vista, t: number, dt: number, p: Partida, senales: string[], quieto: boolean, ms: number): void {
@@ -115,7 +115,7 @@ export class Escena {
 		const u0 = Math.round(vista.u - w / 2);
 		const v0 = Math.round(vista.v - h / 2);
 		ctx.imageSmoothingEnabled = false;
-		ctx.fillStyle = '#7fa84f';
+		ctx.fillStyle = '#a3bd3f';
 		ctx.fillRect(0, 0, w, h);
 		this.suelo.dibujar(ctx, u0, v0, w, h, ms);
 		if (!quieto) this.suelo.reflejos(ctx, u0, v0, w, h, t);
@@ -176,46 +176,39 @@ export class Escena {
 		const v = Math.round(a.v + (a.c.dy ?? 0)) - v0;
 		if (a.c.id === 'molino') {
 			this.poner(ctx, 'molino', u, v);
-			this.poner(ctx, `rueda-${Math.floor(this.rueda) % 6}`, u, v);
+			// El eje sale de la pared a (−20, −17) del centro de la huella; la rueda va por delante.
+			this.poner(ctx, `rueda-${Math.floor(this.rueda) % 6}`, u - 27, v - 13);
 			return;
 		}
 		if (a.c.id === 'compuerta') return this.compuerta(ctx, u, v, p.diario.includes('molino'));
-		this.poner(ctx, a.c.id, u, v, a.lejos);
-		if (a.c.id === 'panaderia-horno') {
-			// El fuego del horno según el calor, y el pan recién hecho sobre la repisa.
-			const fu = u - 37;
-			const fv = v - 1;
-			if (p.horno === 0) {
-				ctx.fillStyle = '#46303a';
-				ctx.fillRect(fu - 7, fv - 6, 14, 6);
-				ctx.fillRect(fu - 5, fv - 9, 10, 3);
-				ctx.fillStyle = '#7b5f5c';
-				ctx.fillRect(fu - 5, fv - 2, 9, 1);
-			} else {
-				const n = Math.floor(t * 7);
-				ctx.fillStyle = '#ffd66b';
-				ctx.fillRect(fu - 5 + (n % 3) * 2, fv - 6 - (n % 2), 2, 4);
-				ctx.fillRect(fu + 1 + (n % 2), fv - 5, 3, 3);
-				ctx.fillStyle = '#fff3c9';
-				ctx.fillRect(fu - 2 + (n % 4), fv - 4, 1, 2);
-				// Demasiada leña: sale humo de la boca del horno.
-				if (p.horno === 2) {
-					ctx.fillStyle = '#d8cdd2';
-					for (let k = 0; k < 3; k++) {
-						const f = (t * 0.5 + k / 3) % 1;
-						const r = 1 + Math.floor(f * 3);
-						ctx.fillRect(Math.round(fu + 2 + Math.sin(f * 6 + k) * 3) - r, Math.round(fv - 10 - f * 22) - r, r * 2, r * 2);
-					}
+		if (a.c.id !== 'horno') return this.poner(ctx, a.c.id, u, v, a.lejos);
+		// El horno se enciende con la leña, y el pan recién hecho queda en la repisa.
+		this.poner(ctx, p.horno === 0 ? 'horno-apagado' : 'horno-encendido', u, v);
+		const fu = u - 8;
+		const fv = v - 4;
+		if (p.horno) {
+			const n = Math.floor(t * 7);
+			ctx.fillStyle = '#ffe27a';
+			ctx.fillRect(fu - 3 + (n % 3) * 2, fv - 4 - (n % 2), 2, 3);
+			ctx.fillStyle = '#fff3c9';
+			ctx.fillRect(fu + 1 + (n % 4), fv - 3, 1, 2);
+			// Demasiada leña: sale humo de la boca del horno.
+			if (p.horno === 2) {
+				ctx.fillStyle = '#d8cdd2';
+				for (let k = 0; k < 3; k++) {
+					const f = (t * 0.5 + k / 3) % 1;
+					const r = 1 + Math.floor(f * 3);
+					ctx.fillRect(Math.round(fu + 2 + Math.sin(f * 6 + k) * 3) - r, Math.round(fv - 8 - f * 22) - r, r * 2, r * 2);
 				}
 			}
-			for (let n = 0; n < Math.min(4, p.pan); n++) {
-				ctx.fillStyle = TINTA;
-				ctx.fillRect(fu - 10 + n * 5, fv, 6, 4);
-				ctx.fillStyle = '#e6a653';
-				ctx.fillRect(fu - 9 + n * 5, fv + 1, 4, 2);
-				ctx.fillStyle = '#ffd99a';
-				ctx.fillRect(fu - 8 + n * 5, fv + 1, 2, 1);
-			}
+		}
+		for (let n = 0; n < Math.min(3, p.pan); n++) {
+			ctx.fillStyle = TINTA;
+			ctx.fillRect(fu - 7 + n * 6, fv + n, 7, 4);
+			ctx.fillStyle = '#e6a653';
+			ctx.fillRect(fu - 6 + n * 6, fv + 1 + n, 5, 2);
+			ctx.fillStyle = '#ffd99a';
+			ctx.fillRect(fu - 5 + n * 6, fv + 1 + n, 2, 1);
 		}
 	}
 
@@ -226,12 +219,12 @@ export class Escena {
 			ctx.fillStyle = color;
 			ctx.fillRect(u + x, v + y, w, h);
 		};
-		caja(-14, -30, 4, 30, '#a0673c');
-		caja(10, -30, 4, 30, '#8a5633');
-		caja(-9, abierta ? -26 : -16, 18, 13, '#bf8450');
+		caja(-14, -30, 4, 30, '#c9783f');
+		caja(10, -30, 4, 30, '#a9582f');
+		caja(-9, abierta ? -26 : -16, 18, 13, '#e39955');
 		ctx.fillStyle = '#8a5633';
 		for (let k = 0; k < 3; k++) ctx.fillRect(u - 9, v + (abierta ? -23 : -13) + k * 4, 18, 1);
-		caja(-16, -33, 32, 4, '#c98d57');
+		caja(-16, -33, 32, 4, '#eda766');
 	}
 
 	private vecino(ctx: CanvasRenderingContext2D, q: Vecino, yo: { u: number; v: number }, u0: number, v0: number): void {
@@ -303,7 +296,7 @@ export class Escena {
 	private aire(ctx: CanvasRenderingContext2D, visibles: Alto[], u0: number, v0: number, dt: number): void {
 		for (const a of visibles) {
 			if (a.c.id === 'cerezo' && Math.random() < dt * 0.9) this.motas.push({ u: a.u + Math.random() * 80 - 40, v: a.v - 55 - Math.random() * 35, vida: 0, dura: 5, tipo: 'petalo', s: Math.random() * 9 });
-			if (a.c.id === 'panaderia-horno' && Math.random() < dt * 3) this.motas.push({ u: a.u + 27, v: a.v - 100, vida: 0, dura: 3.2, tipo: 'humo', s: Math.random() * 9 });
+			if (a.c.id === 'panaderia' && Math.random() < dt * 3) this.motas.push({ u: a.u - S.panaderia[4] + S.panaderia[2] * 0.77, v: a.v - S.panaderia[5] - 2, vida: 0, dura: 3.2, tipo: 'humo', s: Math.random() * 9 });
 		}
 		this.motas = this.motas.filter((m) => (m.vida += dt) < m.dura).slice(-90);
 		for (const m of this.motas) {

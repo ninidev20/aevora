@@ -31,9 +31,9 @@ export interface Cosa {
 
 const PIEZAS = kit.piezas as unknown as Record<string, { huella: [number, number] }>;
 const MONTAJES = kit.montajes as unknown as Record<string, { huella: [number, number]; libres?: [number, number][] }>;
-const COPAS = new Set(['cerezo', 'arbol-oro', 'manzano', 'z-arbol']);
-const CASAS = new Set(['casa-cal', 'casa-roble', 'casa-sillar', 'molino', 'panaderia-horno']);
-const PROPIAS: Record<string, [number, number]> = { molino: [4, 3], 'pozo-plaza': [2, 2], 'z-puesto': [2, 2], 'z-saliente': [2, 2] };
+const COPAS = new Set(['cerezo', 'arbol-oro', 'manzano', 'pino']);
+const CASAS = new Set(['casa-cal', 'casa-roble', 'casa-sillar', 'molino', 'panaderia']);
+const PROPIAS: Record<string, [number, number]> = { molino: [4, 3], panaderia: [3, 4], horno: [2, 1], arco: [6, 1], banco: [1, 2], 'tronco-y': [1, 3], 'pozo-plaza': [2, 2], 'z-puesto': [2, 2] };
 
 function cosa(id: string, i: number, j: number, extra: Partial<Cosa> = {}): Cosa {
 	const [a, b] = PROPIAS[id] ?? (MONTAJES[id] ?? PIEZAS[id])?.huella ?? [1, 1];
@@ -47,7 +47,8 @@ const muro = (x0: number, n: number, y: number) => Array.from({ length: n }, (_,
 export const COSAS: readonly Cosa[] = [
 	// Edificios junto a sus anclas (Nela al pie del molino, el horno frente a la panadería).
 	cosa('molino', 109, 262),
-	cosa('panaderia-horno', 145, 270),
+	cosa('panaderia', 145, 270),
+	cosa('horno', 143, 274),
 	cosa('casa-cal', 133, 257),
 	cosa('casa-roble', 140, 257),
 	cosa('casa-sillar', 113, 286),
@@ -82,31 +83,31 @@ export const COSAS: readonly Cosa[] = [
 	cosa('barril', 149, 272),
 	cosa('cajas-plaza', 150, 274),
 	cosa('barril', 113, 260),
-	cosa('caja', 117, 271),
+	cosa('maceta-blanca', 117, 271),
 	cosa('banco', 138, 274),
 	// Muro del pueblo, con la entrada al norte.
 	...muro(104, 5, 248),
 	...muro(133, 8, 248),
+	cosa('arco', 123, 248, { libres: [[1, 0], [2, 0], [3, 0], [4, 0]], sombra: null }),
 	// Árboles.
-	cosa('cerezo', 118, 273),
 	cosa('arbol-oro', 139, 251),
 	cosa('cerezo', 139, 282),
-	cosa('z-arbol', 112, 277),
+	cosa('cerezo', 112, 277),
 	cosa('manzano', 106, 273),
 	cosa('manzano', 151, 265),
-	cosa('z-arbol', 152, 260),
+	cosa('pino', 152, 260),
 	cosa('cerezo', 105, 257),
 	cosa('arbol-oro', 131, 291),
 	cosa('manzano', 111, 251),
 	cosa('cerezo', 131, 253),
 	cosa('manzano', 139, 298),
 	cosa('arbol-oro', 156, 287),
-	cosa('z-arbol', 108, 295),
+	cosa('pino', 108, 295),
 	cosa('cerezo', 104, 289),
 	cosa('arbol-oro', 154, 257),
-	cosa('z-arbol', 144, 252),
+	cosa('pino', 144, 252),
 	cosa('manzano', 92, 262),
-	cosa('z-arbol', 92, 292),
+	cosa('pino', 92, 292),
 	cosa('arbol-oro', 92, 272),
 	// Huerto y rincones.
 	cosa('cerca-x', 144, 266),
@@ -115,11 +116,11 @@ export const COSAS: readonly Cosa[] = [
 	cosa('cerca-x', 104, 278),
 	cosa('cerca-x', 106, 278),
 	cosa('cerca-x', 108, 278),
-	cosa('tocon', 109, 281),
-	cosa('tronco-x', 146, 295),
+	cosa('tocon', 109, 292),
+	cosa('tronco-y', 146, 294),
 	cosa('roca', 104, 299),
-	cosa('z-saliente', 156, 280),
-	cosa('monolito', 117, 299),
+	cosa('roca', 156, 280),
+	cosa('z-bayas', 117, 299),
 	cosa('z-piedras', 134, 298),
 	cosa('z-piedras', 102, 262),
 	// La baranda y la compuerta del canal son anclas del capítulo I.
@@ -143,7 +144,7 @@ const enCamino = (x: number, y: number) => (x > 122 && x < 130) || (y > 276 && y
 export function bosque(terreno: (x: number, y: number) => string): Cosa[] {
 	const [x0, y0, x1, y1] = LIMITE;
 	const out: Cosa[] = [];
-	const especies = ['z-arbol', 'arbol-oro', 'z-arbol', 'manzano', 'arbol-oro', 'z-arbol', 'cerezo', 'manzano', 'z-arbol'];
+	const especies = ['pino', 'arbol-oro', 'pino', 'manzano', 'pino', 'pino', 'cerezo', 'manzano', 'pino'];
 	for (let y = y0 - 21; y <= y1 + 22; y += 3)
 		for (let x = x0 - 21; x <= x1 + 22; x += 3) {
 			const i = x + Math.floor(azar(x, y, 1) * 2);
@@ -155,6 +156,17 @@ export function bosque(terreno: (x: number, y: number) => string): Cosa[] {
 		}
 	return out;
 }
+
+/** ¿Queda detrás de una casa? Una mata ahí asomaría por encima del techo. */
+function trasCasa(x: number, y: number): boolean {
+	return COSAS.some((c) => {
+		if (c.sombra !== 'casa') return false;
+		const du = (x + 0.5 - y - 0.5 - (c.i + c.a / 2 - c.j - c.b / 2)) * 16;
+		const dv = (x + y + 1 - (c.i + c.a / 2 + c.j + c.b / 2)) * 8;
+		return Math.abs(du) < 74 && dv < 0 && dv > -120;
+	});
+}
+const MATAS = new Set(['z-azalea', 'z-boj', 'z-hortensia', 'z-flores', 'z-helecho', 'z-bayas', 'z-petalos', 'z-hojas', 'tocon']);
 
 export interface MundoPixel {
 	mapa: Mapa;
@@ -171,10 +183,12 @@ export function crearMundo(): MundoPixel {
 		if (!c.bloquea) return;
 		const libres = new Set((c.libres ?? []).map(([x, y]) => `${x},${y}`));
 		for (let y = 0; y < c.b; y++) for (let x = 0; x < c.a; x++) if (!libres.has(`${x},${y}`)) col[c.j + y][c.i + x] = '#';
-		if (c.id === 'molino') for (let y = 0; y < c.b; y++) col[c.j + y][c.i - 1] = '#';
+		// La rueda gira delante de la pared izquierda.
+		if (c.id === 'molino') for (let x = -1; x < 3; x++) col[c.j + c.b][c.i + x] = '#';
 	};
 	const armar = () => new Mapa({ ...d, collisionGrid: col.map((f) => f.join('')), tiposHuella: undefined });
-	COSAS.forEach(bloquear);
+	const puestas = COSAS.filter((c) => !MATAS.has(c.id) || !trasCasa(c.i, c.j));
+	puestas.forEach(bloquear);
 	const mapa = armar();
 	// Matas y helechos sueltos en la hierba, lejos de los caminos y de las anclas.
 	const verde = (x: number, y: number) => sueloEn(mapa, x, y) === 'pasto';
@@ -182,13 +196,15 @@ export function crearMundo(): MundoPixel {
 	for (let y = y0; y <= y1; y++)
 		for (let x = x0; x <= x1; x++) {
 			const h = azar(x, y, 91);
-			if (h > 0.035 || mapa.bloqueada(x, y) || !verde(x + 0.5, y + 0.5) || !verde(x - 0.5, y - 0.5) || !verde(x + 1.5, y + 1.5)) continue;
+			if (h > 0.035 || mapa.bloqueada(x, y) || trasCasa(x, y) || !verde(x + 0.5, y + 0.5) || !verde(x - 0.5, y - 0.5) || !verde(x + 1.5, y + 1.5)) continue;
 			if (d.markers.some((m) => Math.abs(m.tile[0] - x) < 3 && Math.abs(m.tile[1] - y) < 3)) continue;
-			matas.push(flor(h < 0.02 ? 'z-flores' : 'z-helecho', x, y));
+			// Junto al canal crecen juncos.
+			const ribera = [-2, -1, 1, 2].some((k) => mapa.terreno(x + k, y) === '~');
+			matas.push(flor(ribera ? 'z-junco' : h < 0.02 ? 'z-flores' : 'z-helecho', x, y));
 		}
 	matas.forEach(bloquear);
 	const final = armar();
-	return { mapa: final, cosas: [...COSAS, ...matas, ...bosque((x, y) => final.terreno(x, y))] };
+	return { mapa: final, cosas: [...puestas, ...matas, ...bosque((x, y) => final.terreno(x, y))] };
 }
 
 /** Distancia de un punto a un tramo. */
@@ -200,7 +216,7 @@ function aTramo(x: number, y: number, ax: number, ay: number, bx: number, by: nu
 }
 // Calles de losa y senderos de tierra: [ax, ay, bx, by, medio ancho].
 const CALLES = [
-	[126.5, 230, 126.5, 266, 2.3],
+	[126, 230, 126, 266, 2],
 	[127, 282, 126, 320, 2.3],
 	[136, 277.5, 153, 277.5, 2.1],
 	[103, 281.5, 121, 280.5, 2.4],

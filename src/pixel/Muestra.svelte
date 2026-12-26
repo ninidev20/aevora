@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Lo que va encima del lienzo: el nombre, el aviso de que las piezas son provisionales, los
+	// Lo que va encima del lienzo: el nombre, de qué es la muestra, los
 	// botones de acercar y la tarjeta del lugar donde está parado el personaje.
 	import type { Estado, Sesion } from '../juego/sesion';
 	import { NOMBRES, pista } from '../nucleo/partida';
@@ -20,7 +20,7 @@
 
 <header>
 	<h1>Aevora</h1>
-	<p>Muestra en pixel art, con piezas provisionales</p>
+	<p>Muestra en pixel art, con el estilo C de Arais</p>
 </header>
 
 <div class="zoom">

@@ -30,7 +30,8 @@ test('nada tapa el canal, el puente ni las calles de la plaza', () => {
 });
 
 test('todas las piezas están en el atlas', () => {
-	const propias = new Set(['compuerta']);
+	const propias = new Set(['compuerta', 'horno']);
+	for (const id of ['horno-apagado', 'horno-encendido', ...[0, 1, 2, 3, 4, 5].map((i) => `rueda-${i}`)]) expect(Object.keys(atlas)).toContain(id);
 	for (const c of cosas) if (!propias.has(c.id)) expect(Object.keys(atlas)).toContain(c.id);
 	for (const v of ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']) {
 		expect(Object.keys(atlas)).toContain(`v-quieto-${v}-0`);

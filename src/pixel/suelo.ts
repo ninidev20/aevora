@@ -1,9 +1,9 @@
 // El suelo en pixel art, hecho con código: cada píxel sabe en qué punto del mundo cae y toma su
-// color de ahí. Por eso los bordes entre hierba, tierra y losa son irregulares y no se ve ninguna
-// cuadrícula, aunque por debajo se siga caminando por casillas.
+// color de ahí. La losa sigue la cuadrícula de casillas y los jardines tienen canto, como en la
+// lámina 02 de Arais; los senderos de tierra quedan irregulares.
 // Se pinta en cuadros de 96 × 96 píxeles, solo lo que entra en pantalla y con un tope de tiempo por
 // cuadro, para que se pueda caminar desde el primer instante.
-import { azar, CENTRO, LIMITE, RADIO, sueloEn, type Cosa, type Suelo } from './mundo';
+import { azar, LIMITE, sueloEn, type Cosa, type Suelo } from './mundo';
 import type { Mapa } from '../nucleo/mapa';
 
 /** Media casilla en píxeles finales: rombo de 32 × 16. */
@@ -16,22 +16,24 @@ export const LADO = 96;
 
 type RGB = [number, number, number];
 const c = (h: string): RGB => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
-const HIERBA = ['7fa84f', '8ab356', '95bd5c', 'a3c765'].map(c);
-const HIERBA_OSCURA = c('5f8a45');
-const BRIZNA = c('6d9a49');
-const BRIZNA_CLARA = c('b5d472');
-const TIERRA = ['c79f6f', 'd0a979', 'd9b484'].map(c);
-const TIERRA_BORDE = c('a67e58');
-const LOSA = ['cdb99a', 'd6c3a4', 'dfcdaf', 'c6b093', 'd9c0a6'].map(c);
-const JUNTA = c('a48d78');
-const LOSA_LUZ = c('ebdcc0');
-const AGUA = ['2b8a9c', '3298a8', '3aa7b3'].map(c);
-const AGUA_HONDA = c('24758b');
-const ESPUMA = c('8fdcd8');
-const ORILLA = ['8c7058', '775c4b'].map(c);
-const TABLA = ['b27a4c', 'bd8656', 'a66f45'].map(c);
-const TABLA_JUNTA = c('74492f');
-const FLORES = ['fff6dd', 'ffd96b', 'f59abc', 'cfa8ee'].map(c);
+// Colores de las láminas 02 y 10 de Arais.
+const TINTA = c('3a2234');
+const HIERBA = ['8fae3a', 'a3bd3f', 'afc643', 'bccd4b'].map(c);
+const HIERBA_OSCURA = c('5f8433');
+const BRIZNA = c('7c9c36');
+const BRIZNA_CLARA = c('cdd860');
+const TIERRA = ['e3ac73', 'eab97f', 'f1c68d'].map(c);
+const TIERRA_BORDE = c('b98063');
+const LOSA = ['f7cba6', 'fbd1ac', 'f9ceaa', 'f4c7a3'].map(c);
+const JUNTA = c('cf9686');
+const LOSA_LUZ = c('ffdfc0');
+const AGUA = ['12a3b0', '1fb2bb', '35bfc5'].map(c);
+const AGUA_HONDA = c('0d8d9f');
+const ESPUMA = c('a8f0ee');
+const MURETE = ['dca98d', 'c08d86', '8d6871'].map(c);
+const TABLA = ['d98a4b', 'e39955', 'cd7c43'].map(c);
+const TABLA_JUNTA = c('874536');
+const FLORES = ['fff6dd', 'ffd23f', 'fb8fb0', 'ffc0d2'].map(c);
 
 /** Ruido suave en [0, 1]. */
 function ruido(x: number, y: number, s: number): number {
@@ -48,30 +50,26 @@ function ruido(x: number, y: number, s: number): number {
 	return a + (b - a) * sx + (d - a) * sy + (a - b - d + e) * sx * sy;
 }
 
-/** El suelo de un píxel: se busca un punto corrido por el ruido para que el borde no sea recto. */
+/** Casillas de losa ya resueltas: se preguntan una vez por píxel y son siempre las mismas. */
+const losas = new Map<number, boolean>();
+function esLosa(mapa: Mapa, x: number, y: number): boolean {
+	const k = x * 4096 + y;
+	let v = losas.get(k);
+	if (v === undefined) losas.set(k, (v = sueloEn(mapa, x + 0.5, y + 0.5) === 'piedra'));
+	return v;
+}
+/** El suelo de un píxel. La losa va por casillas enteras, como en la lámina; la tierra, irregular. */
 function sueloPixel(mapa: Mapa, u: number, v: number): Suelo {
 	const p = deIso(u + 0.5, v + 0.5);
-	const duro = sueloEn(mapa, p.x, p.y);
-	if (duro === 'agua' || duro === 'puente') return duro;
+	const cx = Math.floor(p.x);
+	const cy = Math.floor(p.y);
+	const t = mapa.terreno(cx, cy);
+	if (t === '~') return 'agua';
+	if (t === '=') return 'puente';
+	if (esLosa(mapa, cx, cy)) return 'piedra';
 	const n = ruido(u / 9, v / 5, 11) - 0.5;
 	const m = ruido(u / 4, v / 2.5, 12) - 0.5;
-	const s = sueloEn(mapa, p.x + n * 1.1 + m * 0.4, p.y + n * 0.9 - m * 0.4);
-	return s === 'agua' || s === 'puente' ? duro : s;
-}
-
-/** Losa a la que pertenece un punto: anillos en la plaza y piedras desparejas en las calles. */
-function losa(x: number, y: number): number {
-	const dx = x - CENTRO.x;
-	const dy = y - CENTRO.y;
-	const r = Math.hypot(dx, dy);
-	if (r < RADIO - 0.7) {
-		const anillo = Math.floor(r / 1.15);
-		const n = Math.max(6, Math.round((anillo + 0.5) * 5.4));
-		return anillo * 97 + Math.floor((Math.atan2(dy, dx) / (2 * Math.PI) + 0.5) * n + (anillo % 2) * 0.5) + 1e5;
-	}
-	const fila = Math.floor(y * 1.25);
-	const corre = azar(fila, 0, 21) * 1.4;
-	return fila * 1009 + Math.floor((x + corre) / 1.3);
+	return sueloEn(mapa, p.x + n * 0.9 + m * 0.3, p.y + n * 0.7 - m * 0.3) === 'tierra' ? 'tierra' : 'pasto';
 }
 
 interface Sombra {
@@ -128,9 +126,9 @@ export class SueloPixel {
 		// Un píxel de margen para comparar con los vecinos.
 		const M = 7;
 		const W = LADO + 2;
-		const tipo: Suelo[] = new Array(W * (LADO + M + 1));
+		const tipo: Suelo[] = new Array(W * (LADO + M + 4));
 		const T = (i: number, j: number) => tipo[(j + M) * W + i + 1];
-		for (let j = -M; j <= LADO; j++) for (let i = -1; i <= LADO; i++) tipo[(j + M) * W + i + 1] = sueloPixel(this.mapa, u0 + i, v0 + j);
+		for (let j = -M; j <= LADO + 3; j++) for (let i = -1; i <= LADO; i++) tipo[(j + M) * W + i + 1] = sueloPixel(this.mapa, u0 + i, v0 + j);
 		const cerca = this.sombras.filter((s) => s.u > u0 - 90 && s.u < u0 + LADO + 90 && s.v > v0 - 60 && s.v < v0 + LADO + 60);
 		for (let j = 0; j < LADO; j++)
 			for (let i = 0; i < LADO; i++) {
@@ -141,7 +139,7 @@ export class SueloPixel {
 				const arriba = T(i, j - 1);
 				let k: RGB;
 				if (t === 'agua') {
-					// La orilla de arriba se ve como un corte de tierra.
+					// La orilla de arriba es un murete de piedra que baja al agua.
 					let alto = 0;
 					for (let n = 1; n <= M; n++)
 						if (T(i, j - n) !== 'agua') {
@@ -149,41 +147,48 @@ export class SueloPixel {
 							break;
 						}
 					const puente = alto && T(i, j - alto) === 'puente';
-					if (alto && alto <= 4 && !puente) k = ORILLA[alto > 2 ? 1 : 0];
-					else if (alto === 5 && !puente) k = ESPUMA;
+					const abajo = T(i, j + 1) !== 'agua';
+					if (abajo || alto === 1) k = TINTA;
 					else if (puente) k = AGUA_HONDA;
-					else if (T(i - 1, j) !== 'agua' || T(i + 1, j) !== 'agua' || T(i, j + 1) !== 'agua') k = ESPUMA;
+					else if (alto && alto <= 5) k = Math.floor(u / 9) !== Math.floor((u - 1) / 9) ? MURETE[2] : MURETE[alto === 2 ? 0 : alto < 5 ? 1 : 2];
+					else if (alto === 6) k = TINTA;
+					else if (alto === 7) k = ESPUMA;
 					else {
 						const n = ruido(u / 22 + 40, v / 7, 5);
-						k = n < 0.34 ? AGUA_HONDA : AGUA[n < 0.55 ? 0 : n < 0.76 ? 1 : 2];
+						k = n < 0.3 ? AGUA_HONDA : AGUA[n < 0.52 ? 0 : n < 0.76 ? 1 : 2];
 					}
 				} else if (t === 'puente') {
 					const tabla = Math.floor(x * 2);
 					const veta = azar(tabla, Math.floor(y * 3), 61);
-					k = Math.floor(deIso(u + 0.5, v - 0.5).x * 2) !== tabla ? TABLA_JUNTA : TABLA[Math.floor(veta * 3)];
+					if (arriba !== 'puente' || T(i, j + 1) !== 'puente') k = TINTA;
+					else k = Math.floor(deIso(u + 0.5, v - 0.5).x * 2) !== tabla ? TABLA_JUNTA : TABLA[Math.floor(veta * 3)];
 				} else if (t === 'piedra') {
-					const id = losa(x, y);
+					// Una losa por casilla: la cuadrícula del dibujo es la misma por la que se camina.
 					const p1 = deIso(u + 0.5, v - 0.5);
-					const p2 = deIso(u - 0.5, v + 0.5);
 					const p3 = deIso(u + 0.5, v - 1.5);
-					const tono = LOSA[Math.floor(azar(id, 3, 7) * LOSA.length)];
-					const gasto = azar(u, v, 71);
-					if (arriba !== 'piedra' || T(i, j + 1) !== 'piedra' || T(i - 1, j) !== 'piedra' || T(i + 1, j) !== 'piedra') k = JUNTA;
-					else if (losa(p1.x, p1.y) !== id || losa(p2.x, p2.y) !== id) k = azar(Math.floor(u / 3), Math.floor(v / 2), 9) > 0.82 ? BRIZNA : JUNTA;
-					else if (losa(p3.x, p3.y) !== id) k = LOSA_LUZ;
-					else k = gasto > 0.985 ? JUNTA : gasto < 0.02 ? LOSA_LUZ : tono;
+					const cx = Math.floor(x);
+					const cy = Math.floor(y);
+					const otra = (q: { x: number; y: number }) => Math.floor(q.x) !== cx || Math.floor(q.y) !== cy;
+					if (otra(p1)) k = JUNTA;
+					else if (otra(p3)) k = LOSA_LUZ;
+					else k = azar(u, v, 71) > 0.992 ? JUNTA : LOSA[Math.floor(azar(cx, cy, 7) * LOSA.length)];
 				} else if (t === 'tierra') {
 					const n = ruido(u / 16, v / 8, 15);
 					const g1 = azar(u, v, 16);
-					k = arriba === 'pasto' ? TIERRA_BORDE : g1 > 0.986 ? TIERRA_BORDE : g1 < 0.012 ? LOSA_LUZ : TIERRA[n < 0.36 ? 0 : n < 0.68 ? 1 : 2];
+					k = arriba === 'pasto' ? TIERRA_BORDE : g1 > 0.988 ? TIERRA_BORDE : g1 < 0.012 ? LOSA_LUZ : TIERRA[n < 0.36 ? 0 : n < 0.68 ? 1 : 2];
 				} else {
-					k = this.hierba(u, v, T(i, j + 1) !== 'pasto');
+					// El jardín es un cantero: contorno ciruela y un canto verde oscuro hacia la losa.
+					const duro = (q: Suelo) => q === 'piedra' || q === 'puente';
+					const b1 = T(i, j + 1);
+					if (duro(b1) || duro(arriba)) k = TINTA;
+					else if (duro(T(i, j + 2)) || duro(T(i, j + 3)) || (duro(T(i, j + 4)) && azar(Math.floor(u / 3), 0, 8) > 0.5)) k = HIERBA_OSCURA;
+					else k = this.hierba(u, v, b1 !== 'pasto');
 				}
 				let [r, gg, b] = k;
 				if (t !== 'agua' && this.sombra(cerca, x, y, u, v)) {
-					r *= 0.7;
+					r *= 0.76;
 					gg *= 0.72;
-					b *= 0.86;
+					b *= 0.84;
 				}
 				// Fuera de lo que se recorre, el bosque se va oscureciendo.
 				const lejos = Math.max(LIMITE[0] - x, x - LIMITE[2] - 1, LIMITE[1] - y, y - LIMITE[3] - 1);
@@ -253,7 +258,7 @@ export class SueloPixel {
 
 	/** Reflejos que corren por el canal: rayitas claras que aparecen y se apagan. */
 	reflejos(ctx: CanvasRenderingContext2D, u: number, v: number, w: number, h: number, t: number): void {
-		ctx.fillStyle = '#a9e8e2';
+		ctx.fillStyle = '#d7fbfb';
 		for (let cj = Math.floor(v / 9); cj * 9 < v + h; cj++)
 			for (let ci = Math.floor(u / 17); ci * 17 < u + w; ci++) {
 				const a = azar(ci, cj, 81);
