@@ -117,9 +117,13 @@ for (const [nombre, w, h, dpr, ruta] of [['390', 390, 844, 3, '/p'], ['360', 360
 	await quieto(f);
 	await p.waitForTimeout(800);
 	await foto(p, `${nombre}-rueda`);
-	const cajas = await f.evaluate(() => [...document.querySelectorAll('button, .caja, h1')].map((x) => { const r = x.getBoundingClientRect(); return [x.textContent.trim().slice(0, 20), r.left, r.right, r.bottom, r.height]; }).filter((r) => r[1] < -0.5 || r[2] > innerWidth + 0.5 || r[3] > innerHeight + 0.5));
+	await f.click('nav button:has-text("Cerca de aquí")');
+	await p.waitForTimeout(700);
+	await foto(p, `${nombre}-cerca`);
+	const cajas = await f.evaluate(() => [...document.querySelectorAll('button, .caja, h1, nav span, .mini')].map((x) => { const r = x.getBoundingClientRect(); return [x.textContent.trim().slice(0, 20), r.left, r.right, r.bottom, r.height]; }).filter((r) => r[1] < -0.5 || r[2] > innerWidth + 0.5 || r[3] > innerHeight + 0.5));
 	prueba('nada se sale de la pantalla', cajas.length === 0, JSON.stringify(cajas));
 
+	await f.click('nav button:has-text("Cerca de aquí")');
 	// Nela, Galo y la piedra dan su vuelta cuando no hay nadie cerca.
 	await f.evaluate(() => window.muestra.caminarA([122, 275]));
 	await quieto(f);

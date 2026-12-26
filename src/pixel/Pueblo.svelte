@@ -75,7 +75,7 @@
 				<section class="caja" aria-labelledby="cerca">
 					<h2 id="cerca">Cerca de aquí</h2>
 					<p>Toca el suelo para caminar, o elige a dónde ir. Donde veas un rombo turquesa hay algo que hacer.</p>
-					<div class="opciones">
+					<div class="opciones pares">
 						{#each CERCA as c (c.ancla)}<button type="button" onclick={() => sesion.irA(c.ancla)}>{c.texto}</button>{/each}
 					</div>
 				</section>
@@ -143,6 +143,7 @@
 		letter-spacing: 0.04em;
 	}
 	header p {
+		max-width: calc(100vw - 196px);
 		margin: 5px 0 0;
 		font-size: 13px;
 		font-weight: 600;
@@ -203,6 +204,7 @@
 		right: 0;
 		bottom: max(14px, env(safe-area-inset-bottom));
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		justify-items: center;
 		gap: 14px;
 		padding: 0 14px;
@@ -236,6 +238,21 @@
 	.opciones button,
 	.caja :global(.opciones button) {
 		flex: 1 1 auto;
+	}
+	.opciones.pares {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+	}
+	.pares button {
+		padding: 6px 8px;
+		font-size: 14px;
+	}
+	.caja :global(.piezas),
+	.caja :global(.piezas > div) {
+		gap: 11px;
+	}
+	.caja :global(h3) {
+		font: 700 16px/1.2 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
 	}
 	.aviso {
 		display: flex;
@@ -277,6 +294,15 @@
 	.hoja-grande {
 		width: min(560px, 100%);
 		max-height: 100%;
+	}
+	@media (max-width: 350px) {
+		nav {
+			gap: 9px;
+		}
+		nav button {
+			padding: 0 9px;
+			font-size: 14px;
+		}
 	}
 	@media (min-width: 900px) {
 		.mini {

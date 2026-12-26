@@ -61,7 +61,8 @@ addEventListener('resize', ajustar);
 const objetivo = () => {
 	const p = aIso(yo.x, yo.y);
 	// Con la tarjeta abierta, el personaje queda más arriba para que no lo tape.
-	const sube = sesion.estado.ancla || sesion.estado.panel === 'duelo' ? vista.h * 0.12 : 0;
+	const { ancla, cerca, panel } = sesion.estado;
+	const sube = cerca ? vista.h * 0.18 : ancla || panel === 'duelo' ? vista.h * 0.12 : 0;
 	const a = aIso(LIMITE[0], LIMITE[3]);
 	const b = aIso(LIMITE[2], LIMITE[1]);
 	return { u: Math.max(a.u, Math.min(b.u, p.u + mirar.u)), v: p.v - 15 - alza(yo.x, yo.y) + mirar.v + sube };
