@@ -55,7 +55,7 @@ Propuesta de Arais (paquete «Aevora-Primera-Jugable»), integrada en el mapa de
 
 ## Muestra en pixel art (rama de prueba)
 
-La pueblo del molino en pixel art, aparte del juego: `pixel.html` y `src/pixel/`. No entra en `bun run build`, así que no cambia lo que está en vivo.
+El pueblo del molino completo (76 × 76 casillas) en pixel art, aparte del juego: `pixel.html` y `src/pixel/`. No entra en `bun run build`, así que no cambia lo que está en vivo.
 
 - Mismo mapa, anclas, rutas, movimiento, partida y guardado (en una entrada aparte). Cambian el dibujo y lo colocado (`src/pixel/mundo.ts`).
 - Casilla de 24 × 12 px. La medida la pone el Viajero, que en la lámina 03 mide 33 px de alto: se usa celda por celda y todo lo demás guarda esa proporción. El lienzo se agranda por un número entero (`src/pixel/main.ts`), así todos los píxeles miden lo mismo.
