@@ -15,6 +15,7 @@ import sys
 import numpy as np
 from PIL import Image, ImageEnhance
 from scipy import ndimage
+import viajero
 
 RAIZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 TINTA = (58, 34, 52)
@@ -177,6 +178,12 @@ def piezas(L):
         ('z-boj', 'arbusto', 23, 9), ('z-bayas', 'bayas', 26, 13), ('z-azalea', 'flores-rosa', 23, 13), ('z-flores', 'flores-amarillas', 20, 13), ('z-hortensia', 'flores-blancas', 22, 12),
         ('z-helecho', 'pasto', 20, 7), ('z-junco', 'junco', 32, 12), ('z-piedras', 'roca-A', 15, 7), ('z-piedra', 'roca-B', 14, 7)):
         chica(nombre, id, alto, k)
+    # El cerezo deja ver un hueco oscuro en medio de la copa: a este tamaño parece un agujero.
+    im, ap = d['cerezo']
+    a = np.array(im)
+    hueco = a[34:48, 36:52]
+    hueco[(hueco[:, :, :3] == TINTA).all(2)] = (190, 74, 116, 255)
+    d['cerezo'] = Image.fromarray(a, 'RGBA'), ap
     # Los árboles se apoyan en el tronco, no en la copa.
     d['farol-flor'] = voltear(d['farol'])
 
@@ -234,96 +241,6 @@ def persona(vistas, alto, colores):
     return out
 
 
-# Dónde se separan las piernas en cada vista quieta (columna), y las manos: (x0, x1, fase).
-PIERNAS = {'S': 16, 'SE': 17, 'E': None, 'NE': 15, 'N': 15}
-MANOS = {'S': ((6, 11, 0.5), (22, 27, 0)), 'N': ((5, 10, 0), (20, 26, 0.5)), 'E': ((11, 16, 0.5),), 'SE': ((8, 13, 0.5),), 'NE': ((5, 9, 0.5),)}
-CADERA = 33
-
-
-def paso_de(im, vista, fase, corre):
-    """Un cuadro de caminar o correr a partir de la vista quieta: mueve piernas, manos y bufanda."""
-    M = 10
-    a = np.pad(np.asarray(im), ((M, M), (M, M), (0, 0)))
-    H, W, _ = a.shape
-    sale = np.zeros_like(a)
-    zanco = {'E': 5, 'SE': 4, 'NE': 4}.get(vista, 0) * (1.5 if corre else 1)
-    hondo = {'S': 2, 'SE': 1.4, 'NE': -1.4, 'N': -2}.get(vista, 0)
-    alza = 5 if corre else 3
-    cadera = CADERA + M
-    pie = H - M - cadera
-    bote = round(abs(math.sin(fase * 2 * math.pi)) * -1 + 1) * (2 if corre else 1)
-    yy, xx = np.mgrid[cadera - bote : H, 0:W]
-    t = np.clip((yy - cadera) / pie, 0, 1)
-    corte = PIERNAS[vista]
-
-    def pierna(f, x0, x1, oscura):
-        adelante, sube = math.sin(f * 2 * math.pi), max(0, math.cos(f * 2 * math.pi))
-        sx = np.rint(xx - adelante * zanco * t).astype(int)
-        sy = np.rint(yy + bote * (1 - t) - (adelante * hondo - sube * alza) * t).astype(int)
-        ok = (sx >= x0) & (sx < x1) & (sy >= cadera) & (sy < H)
-        c = a[np.clip(sy, 0, H - 1), np.clip(sx, 0, W - 1)].copy()
-        ok &= c[:, :, 3] > 0
-        if oscura:
-            c[:, :, :3] = np.where((c[:, :, :3] == TINTA).all(2)[:, :, None], c[:, :, :3], (c[:, :, :3] * 0.72).astype('uint8'))
-        sale[cadera - bote :][ok] = c[ok]
-
-    if corte is None:
-        pierna(fase + 0.5, 0, W, True)
-        pierna(fase, 0, W, False)
-    else:
-        # La pierna de atrás primero.
-        lados = [(fase + 0.5, 0, corte + M), (fase, corte + M, W)]
-        for l in lados if vista != 'NE' else lados[::-1]:
-            pierna(*l, False)
-    cuerpo = a.copy()
-    cuerpo[cadera + 1 :] = 0
-    # Las manos van al revés que las piernas.
-    for x0, x1, f in MANOS[vista]:
-        m = math.sin((fase + f) * 2 * math.pi)
-        dx, dy = (round(m * (3 if corre else 2)), 0) if vista == 'E' else (0, round(m * 1.2))
-        z = (slice(28 + M, 33 + M), slice(x0 + M, x1 + M))
-        mano = cuerpo[z].copy()
-        if vista == 'E':
-            cuerpo[z][mano[:, :, 3] > 0] = (*TINTA, 255)
-        else:
-            cuerpo[z] = 0 if x0 < 11 or x0 > 19 else cuerpo[z]
-            if dy < 0:
-                cuerpo[28 + M, x0 + M : x1 + M] = mano[0]
-        d = cuerpo[28 + M + dy : 33 + M + dy, x0 + M + dx : x1 + M + dx]
-        d[mano[:, :, 3] > 0] = mano[mano[:, :, 3] > 0]
-        if dy > 0:
-            cuerpo[28 + M, x0 + M : x1 + M] = mano[0]
-    # La punta de la bufanda ondea.
-    onda = round(math.sin(fase * 4 * math.pi) * (1.4 if corre else 0.8))
-    z = (slice(20 + M, 29 + M), slice(M, 7 + M))
-    tela = cuerpo[z].copy()
-    cuerpo[z] = 0
-    d = cuerpo[20 + M + onda : 29 + M + onda, M : 7 + M]
-    d[tela[:, :, 3] > 0] = tela[tela[:, :, 3] > 0]
-    lado = 1 if corre and vista in ('E', 'SE', 'NE') else 0
-    c = np.roll(cuerpo, (-bote, lado), (0, 1))
-    sale[c[:, :, 3] > 0] = c[c[:, :, 3] > 0]
-    return Image.fromarray(sale, 'RGBA'), M
-
-
-def viajero(v):
-    d = {}
-    for e, n in (('quieto', 1), ('caminar', 8), ('correr', 8)):
-        for a, b in (('S', None), ('SE', 'SW'), ('E', 'W'), ('NE', 'NW'), ('N', None)):
-            im, (px, py) = v[a]
-            for i in range(n):
-                if e == 'quieto':
-                    x = v[a]
-                else:
-                    f, m = paso_de(im, a, i / 8, e == 'correr')
-                    c = f.getbbox()
-                    x = f.crop(c), [px + m - c[0], py + m - c[1]]
-                d[f'v-{e}-{a}-{i}'] = x
-                if b:
-                    d[f'v-{e}-{b}-{i}'] = voltear(x)
-    return d
-
-
 def empacar(d, ancho=512):
     orden = sorted(d, key=lambda k: -d[k][0].height)
     x = y = alto = 0
@@ -360,7 +277,9 @@ if __name__ == '__main__':
         for v, x in persona({v: L[f'{q}-{v}'] for v in ('SE', 'E', 'NE')}, alto, 18).items():
             d[f'{q}-{v.lower()}'] = x
             d[f"{q}-{v.lower().replace('e', 'o')}"] = voltear(x)
-    d.update(viajero(persona({v: L[f'viajero-{v}'] for v in ('S', 'SE', 'E', 'NE', 'N')}, 46, 16)))
+    # El Viajero no sale de la lámina: está dibujado cuadro por cuadro en viajero.py.
+    d.update(viajero.piezas())
+    json.dump({e: {v: round(x, 2) for v, x in a.items()} for e, a in viajero.AVANCE.items()}, open(os.path.join(RAIZ, 'src/pixel/viajero.json'), 'w'), separators=(',', ':'))
     im, sitio = empacar(d)
     f = os.path.join(RAIZ, 'src/pixel/atlas.png')
     a_paleta(im).save(f, optimize=True, transparency=0)

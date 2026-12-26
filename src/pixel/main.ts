@@ -1,7 +1,7 @@
 // La muestra en pixel art de la plaza del molino (pixel.html). No toca el juego de siempre: comparte
 // el núcleo (mapa, rutas, movimiento, partida y guardado) y cambia el dibujo.
 import { mount } from 'svelte';
-import { Caminante } from '../nucleo/movimiento';
+import { AJUSTES, Caminante } from '../nucleo/movimiento';
 import type { Casilla } from '../nucleo/mapa';
 import { opciones } from '../nucleo/partida';
 import { agotada } from '../juego/adornos';
@@ -10,6 +10,7 @@ import { almacenDelNavegador } from '../nucleo/guardado';
 import Muestra from './Muestra.svelte';
 import { crearMundo, LIMITE } from './mundo';
 import { aIso, deIso } from './suelo';
+import { PASEO, TROTE } from './andar';
 import { Escena, type Vista } from './escena';
 import urlAtlas from './atlas.png?url';
 
@@ -76,6 +77,8 @@ function caminarA(c: Casilla) {
 	mirar.u = 0;
 	mirar.v = 0;
 	const [x0, y0, x1, y1] = LIMITE;
+	// Cerca va paseando; si queda lejos, trota.
+	AJUSTES.velocidadMax = Math.hypot(c[0] - yo.x, c[1] - yo.y) > 7 ? TROTE : PASEO;
 	yo.irA([Math.max(x0, Math.min(x1, c[0])), Math.max(y0, Math.min(y1, c[1]))]);
 }
 const enMundo = (cx: number, cy: number) => ({ u: (cx * dpr) / escala + Math.round(vista.u - vista.w / 2), v: (cy * dpr) / escala + Math.round(vista.v - vista.h / 2) });

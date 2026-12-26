@@ -3,7 +3,7 @@
 // lámina 02 de Arais; los senderos de tierra quedan irregulares.
 // Se pinta en cuadros de 96 × 96 píxeles, solo lo que entra en pantalla y con un tope de tiempo por
 // cuadro, para que se pueda caminar desde el primer instante.
-import { azar, LIMITE, sueloEn, type Cosa, type Suelo } from './mundo';
+import { azar, CAUCE, LIMITE, sueloEn, type Cosa, type Suelo } from './mundo';
 import type { Mapa } from '../nucleo/mapa';
 
 /** Media casilla en píxeles finales: rombo de 32 × 16. */
@@ -31,6 +31,10 @@ const AGUA = ['12a3b0', '1fb2bb', '35bfc5'].map(c);
 const AGUA_HONDA = c('0d8d9f');
 const ESPUMA = c('a8f0ee');
 const MURETE = ['dca98d', 'c08d86', '8d6871'].map(c);
+const LECHO = ['b3957f', 'c0a28a', 'a58673'].map(c);
+const LECHO_HONDO = c('866a62');
+const CANTO = c('ead0bb');
+const mojado = (t: Suelo) => t === 'agua' || t === 'acequia';
 const TABLA = ['d98a4b', 'e39955', 'cd7c43'].map(c);
 const TABLA_JUNTA = c('874536');
 const FLORES = ['fff6dd', 'ffd23f', 'fb8fb0', 'ffc0d2'].map(c);
@@ -50,12 +54,15 @@ function ruido(x: number, y: number, s: number): number {
 	return a + (b - a) * sx + (d - a) * sy + (a - b - d + e) * sx * sy;
 }
 
-/** Casillas de losa ya resueltas: se preguntan una vez por píxel y son siempre las mismas. */
-const losas = new Map<number, boolean>();
-function esLosa(mapa: Mapa, x: number, y: number): boolean {
+/** Lo que va por casillas enteras (agua, losa, tablas, canal), ya resuelto; el resto dice «pasto». */
+const casillas = new Map<number, Suelo>();
+function fijo(mapa: Mapa, x: number, y: number): Suelo {
 	const k = x * 4096 + y;
-	let v = losas.get(k);
-	if (v === undefined) losas.set(k, (v = sueloEn(mapa, x + 0.5, y + 0.5) === 'piedra'));
+	let v = casillas.get(k);
+	if (v === undefined) {
+		v = sueloEn(mapa, x + 0.5, y + 0.5);
+		casillas.set(k, (v = v === 'tierra' ? 'pasto' : v));
+	}
 	return v;
 }
 /** El suelo de un píxel. La losa va por casillas enteras, como en la lámina; la tierra, irregular. */
@@ -63,10 +70,8 @@ function sueloPixel(mapa: Mapa, u: number, v: number): Suelo {
 	const p = deIso(u + 0.5, v + 0.5);
 	const cx = Math.floor(p.x);
 	const cy = Math.floor(p.y);
-	const t = mapa.terreno(cx, cy);
-	if (t === '~') return 'agua';
-	if (t === '=') return 'puente';
-	if (esLosa(mapa, cx, cy)) return 'piedra';
+	const t = fijo(mapa, cx, cy);
+	if (t !== 'pasto') return t;
 	const n = ruido(u / 9, v / 5, 11) - 0.5;
 	const m = ruido(u / 4, v / 2.5, 12) - 0.5;
 	return sueloEn(mapa, p.x + n * 0.9 + m * 0.3, p.y + n * 0.7 - m * 0.3) === 'tierra' ? 'tierra' : 'pasto';
@@ -82,12 +87,24 @@ export class SueloPixel {
 	private cuadros = new Map<string, HTMLCanvasElement>();
 	private sombras: Sombra[];
 	hechos = 0;
+	/** ¿Corre agua por el canal de entrada del molino? */
+	private corre = false;
+	/** Cuadros donde se ve el canal de entrada, y los que hay que volver a pintar. */
+	private conAcequia = new Set<string>();
+	private viejos = new Set<string>();
 
 	constructor(
 		private readonly mapa: Mapa,
 		cosas: readonly Cosa[]
 	) {
 		this.sombras = cosas.filter((k) => k.sombra).map((k) => ({ c: k, ...aIso(k.i + k.a / 2, k.j + k.b / 2) }));
+	}
+
+	/** Abre o cierra el paso del agua. Lo ya pintado se queda a la vista hasta que esté lo nuevo. */
+	agua(corre: boolean): void {
+		if (corre === this.corre) return;
+		this.corre = corre;
+		for (const k of this.conAcequia) if (this.cuadros.has(k)) this.viejos.add(k);
 	}
 
 	/** 0 = a pleno sol; 1 = en sombra. La luz entra por arriba a la izquierda. */
@@ -138,7 +155,18 @@ export class SueloPixel {
 				const t = T(i, j);
 				const arriba = T(i, j - 1);
 				let k: RGB;
-				if (t === 'agua') {
+				if (t === 'acequia') {
+					// Canal angosto de piedra: la pared de atrás y, abajo, el lecho seco o el agua.
+					this.conAcequia.add(`${cu},${cv}`);
+					let alto = 0;
+					for (let n = 1; n <= 5 && !alto; n++) if (T(i, j - n) !== 'acequia') alto = n;
+					const n = ruido(u / 9, v / 5, 17);
+					if (alto && T(i, j - alto) === 'agua') k = TINTA;
+					else if (alto === 1 || T(i, j + 1) !== 'acequia') k = TINTA;
+					else if (alto && alto < 5) k = Math.floor(u / 9) !== Math.floor((u - 1) / 9) ? MURETE[2] : MURETE[alto === 2 ? 0 : 1];
+					else if (this.corre) k = alto === 5 ? AGUA_HONDA : AGUA[n < 0.4 ? 0 : n < 0.7 ? 1 : 2];
+					else k = alto === 5 || azar(u >> 1, v, 18) > 0.93 ? LECHO_HONDO : LECHO[n < 0.35 ? 0 : n < 0.7 ? 1 : 2];
+				} else if (t === 'agua') {
 					// La orilla de arriba es un murete de piedra que baja al agua.
 					let alto = 0;
 					for (let n = 1; n <= M; n++)
@@ -184,8 +212,14 @@ export class SueloPixel {
 					else if (duro(T(i, j + 2)) || duro(T(i, j + 3)) || (duro(T(i, j + 4)) && azar(Math.floor(u / 3), 0, 8) > 0.5)) k = HIERBA_OSCURA;
 					else k = this.hierba(u, v, b1 !== 'pasto');
 				}
+				// El canto de piedra que bordea el agua, de los dos lados.
+				if (t === 'pasto' || t === 'tierra') {
+					let q = 0;
+					for (let n = 1; n <= 4 && !q; n++) if (mojado(T(i, j - n)) || mojado(T(i, j + n))) q = n;
+					if (q) k = q === 4 ? TINTA : Math.floor(u / 11) !== Math.floor((u - 1) / 11) ? MURETE[2] : q === 3 && mojado(T(i, j - 3)) ? MURETE[1] : CANTO;
+				}
 				let [r, gg, b] = k;
-				if (t !== 'agua' && this.sombra(cerca, x, y, u, v)) {
+				if (!mojado(t) && this.sombra(cerca, x, y, u, v)) {
 					r *= 0.76;
 					gg *= 0.72;
 					b *= 0.84;
@@ -239,9 +273,10 @@ export class SueloPixel {
 		const faltan: [number, number, number][] = [];
 		for (let cv = Math.floor(v / LADO); cv * LADO < v + h; cv++)
 			for (let cu = Math.floor(u / LADO); cu * LADO < u + w; cu++) {
-				const q = this.cuadros.get(`${cu},${cv}`);
+				const k = `${cu},${cv}`;
+				const q = this.cuadros.get(k);
 				if (q) ctx.drawImage(q, cu * LADO - u, cv * LADO - v);
-				else faltan.push([cu, cv, Math.hypot((cu + 0.5) * LADO - u - w / 2, (cv + 0.5) * LADO - v - h / 2)]);
+				if (!q || this.viejos.has(k)) faltan.push([cu, cv, Math.hypot((cu + 0.5) * LADO - u - w / 2, (cv + 0.5) * LADO - v - h / 2)]);
 			}
 		if (!faltan.length) return true;
 		faltan.sort((a, b) => a[2] - b[2]);
@@ -250,6 +285,7 @@ export class SueloPixel {
 			if (performance.now() - t0 > presupuesto) return false;
 			const q = this.pintar(cu, cv);
 			this.cuadros.set(`${cu},${cv}`, q);
+			this.viejos.delete(`${cu},${cv}`);
 			ctx.drawImage(q, cu * LADO - u, cv * LADO - v);
 		}
 		if (this.cuadros.size > 260) for (const k of [...this.cuadros.keys()].slice(0, 60)) this.cuadros.delete(k);
@@ -275,5 +311,31 @@ export class SueloPixel {
 				if (!es(pu - 4, pv) || !es(pu + largo + 4, pv) || !es(pu, pv - 8)) continue;
 				ctx.fillRect(pu - u, pv - v, largo, 1);
 			}
+	}
+
+	/** El agua que baja por el canal de entrada: rayitas claras que siguen el cauce hasta la rueda. */
+	corriente(ctx: CanvasRenderingContext2D, u: number, v: number, t: number): void {
+		if (!this.corre) return;
+		const tramos = CAUCE.slice(1).map((b, i) => ({ a: CAUCE[i], b, l: Math.abs(b[0] - CAUCE[i][0]) + Math.abs(b[1] - CAUCE[i][1]) }));
+		const total = tramos.reduce((s, q) => s + q.l, 0);
+		for (let n = 0; n < 34; n++) {
+			let s = (t * 2.6 + (n * total) / 34 + azar(n, 0, 85)) % total;
+			let q = tramos[0];
+			for (q of tramos) {
+				if (s < q.l) break;
+				s -= q.l;
+			}
+			const x = q.a[0] + ((q.b[0] - q.a[0]) * s) / q.l;
+			const y = q.a[1] + ((q.b[1] - q.a[1]) * s) / q.l;
+			if (y > 249.7 && y < 252.3) continue;
+			const p = aIso(x, y);
+			const pu = Math.round(p.u) - u;
+			const pv = Math.round(p.v + 2 + azar(n, 1, 86) * 3) - v;
+			ctx.fillStyle = n % 3 ? '#a8f0ee' : '#e9fffb';
+			// Dos escalones de 2 × 1: la rayita sigue la inclinación de la casilla.
+			const baja = q.b[1] === q.a[1] ? 1 : -1;
+			ctx.fillRect(pu, pv, 2, 1);
+			ctx.fillRect(pu + 2, pv + baja, 2, 1);
+		}
 	}
 }

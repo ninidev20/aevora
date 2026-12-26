@@ -3,7 +3,8 @@
 import sitios from './atlas.json';
 import type { Caminante } from '../nucleo/movimiento';
 import type { Partida } from '../nucleo/partida';
-import { Andador } from '../juego/sprite';
+import type { Pose } from '../juego/sprite';
+import { Andar } from './andar';
 import { LIMITE, type Cosa, type MundoPixel } from './mundo';
 import { aIso, SueloPixel } from './suelo';
 
@@ -54,7 +55,8 @@ export class Escena {
 	private altos: Alto[];
 	private atlas: CanvasImageSource | null = null;
 	private lejanos: CanvasImageSource[] = [];
-	private andador: Andador;
+	private andar: Andar;
+	private pose: Pose;
 	private motas: Mota[] = [];
 	readonly vecinos: Vecino[];
 	private rueda = 0;
@@ -67,10 +69,11 @@ export class Escena {
 		this.altos = mundo.cosas
 			.map((c) => ({ c, ...aIso(c.i + c.a / 2, c.j + c.b / 2), clave: c.i + c.a / 2 + c.j + c.b / 2 - (c.sombra === null && c.id.startsWith('z-') ? 0.4 : 0), lejos: lejania(c) }))
 			.sort((a, b) => a.clave - b.clave);
-		this.andador = new Andador(yo);
+		this.andar = new Andar(yo);
+		this.pose = this.andar.actualizar(yo, 0);
 		const en = (id: string) => mundo.mapa.ancla(id).tile;
 		this.vecinos = [
-			{ id: 'nela', x: en('nela')[0] - 1.1, y: en('nela')[1] - 1.4 },
+			{ id: 'nela', x: en('nela')[0] + 0.7, y: en('nela')[1] - 1.2 },
 			{ id: 'galo', x: en('galo')[0] - 1.5, y: en('galo')[1] - 0.2 }
 		];
 	}
@@ -117,8 +120,10 @@ export class Escena {
 		ctx.imageSmoothingEnabled = false;
 		ctx.fillStyle = '#a3bd3f';
 		ctx.fillRect(0, 0, w, h);
+		this.suelo.agua(p.diario.includes('molino'));
 		this.suelo.dibujar(ctx, u0, v0, w, h, ms);
 		if (!quieto) this.suelo.reflejos(ctx, u0, v0, w, h, t);
+		this.suelo.corriente(ctx, u0, v0, quieto ? 0 : t);
 
 		// Destino: un rombo del tamaño de la casilla.
 		if (this.yo.destino) {
@@ -126,12 +131,13 @@ export class Escena {
 			this.rombo(ctx, Math.round(d.u) - u0, Math.round(d.v) - v0, quieto ? 0 : Math.floor(t * 5) % 2, '#fff1c4');
 		}
 
+		this.pose = this.andar.actualizar(this.yo, t);
 		const yo = aIso(this.yo.x, this.yo.y);
 		const visibles = this.altos.filter((a) => a.u > u0 - 80 && a.u < u0 + w + 80 && a.v > v0 - 40 && a.v < v0 + h + 130);
 		// Personajes: cada uno va después de la última pieza que le queda detrás.
 		const gente: { x: number; y: number; tras: number; pintar: () => void }[] = [
 			...this.vecinos.map((q) => ({ x: q.x, y: q.y, tras: -1, pintar: () => this.vecino(ctx, q, yo, u0, v0) })),
-			{ x: this.yo.x, y: this.yo.y, tras: -1, pintar: () => this.viajero(ctx, u0, v0, t, 1) }
+			{ x: this.yo.x, y: this.yo.y, tras: -1, pintar: () => this.viajero(ctx, u0, v0, 1) }
 		];
 		for (const g of gente) {
 			visibles.forEach((a, n) => {
@@ -163,7 +169,7 @@ export class Escena {
 		});
 		if (tapado) {
 			ctx.globalAlpha = 0.45;
-			this.viajero(ctx, u0, v0, t, 0);
+			this.viajero(ctx, u0, v0, 0);
 			ctx.globalAlpha = 1;
 		}
 
@@ -178,6 +184,13 @@ export class Escena {
 			this.poner(ctx, 'molino', u, v);
 			// El eje sale de la pared a (−20, −17) del centro de la huella; la rueda va por delante.
 			this.poner(ctx, `rueda-${Math.floor(this.rueda) % 6}`, u - 27, v - 13);
+			// Con agua, la rueda salpica donde toca el canal.
+			if (p.diario.includes('molino'))
+				for (let n = 0; n < 16; n++) {
+					const f = (t * 1.7 + n * 0.37) % 1;
+					ctx.fillStyle = n % 3 ? '#e9fffb' : '#a8f0ee';
+					ctx.fillRect(u - 45 + ((n * 7) % 36), v + 21 - Math.round(((n * 7) % 36) * -0.12 + Math.sin(f * Math.PI) * (3 + (n % 4))), n % 2 ? 2 : 3, n % 4 ? 1 : 2);
+				}
 			return;
 		}
 		if (a.c.id === 'compuerta') return this.compuerta(ctx, u, v, p.diario.includes('molino'));
@@ -241,8 +254,7 @@ export class Escena {
 		this.poner(ctx, `${q.id}-${vista}`, u, v);
 	}
 
-	private viajero(ctx: CanvasRenderingContext2D, u0: number, v0: number, t: number, sombra: number): void {
-		const pose = this.andador.actualizar(this.yo, t);
+	private viajero(ctx: CanvasRenderingContext2D, u0: number, v0: number, sombra: number): void {
 		const o = aIso(this.yo.x, this.yo.y);
 		const u = Math.round(o.u) - u0;
 		const v = Math.round(o.v) - v0;
@@ -259,7 +271,7 @@ export class Escena {
 			ctx.fillRect(u - 7, v - 41, 14, 5);
 			return;
 		}
-		this.poner(ctx, `v-${pose.andar}-${pose.vista}-${pose.andar === 'quieto' ? 0 : pose.fotograma}`, u, v);
+		this.poner(ctx, `v-${this.pose.andar}-${this.pose.vista}-${this.pose.fotograma}`, u, v);
 	}
 
 	private sombraPies(ctx: CanvasRenderingContext2D, u: number, v: number): void {

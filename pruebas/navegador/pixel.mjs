@@ -85,7 +85,7 @@ for (const [nombre, w, h, dpr, ruta] of [['390', 390, 844, 3, '/p'], ['360', 360
 	await f.evaluate(() => window.muestra.caminarA([119, 268]));
 	await quieto(f);
 	await p.waitForTimeout(500);
-	const n = await f.evaluate(() => window.muestra.pantallaDe(113.4, 265.1));
+	const n = await f.evaluate(() => window.muestra.pantallaDe(114.2, 264.3));
 	await tocar(n.x, n.y - 25);
 	await p.waitForTimeout(200);
 	await quieto(f);
@@ -104,6 +104,17 @@ for (const [nombre, w, h, dpr, ruta] of [['390', 390, 844, 3, '/p'], ['360', 360
 	prueba('sale el pan', /Obtienes un pan/.test(await f.locator('.caja [role=status]').textContent()));
 	await p.waitForTimeout(400);
 	await foto(p, `${nombre}-horno`);
+	// Abrir la compuerta llena el canal de entrada y echa a andar la rueda.
+	for (const [ancla, boton] of [['galo', 'Hablar'], ['pasarela_molino', 'Examinar'], ['compuerta_vieja', 'Abrir compuerta']]) {
+		await f.evaluate((id) => window.muestra.caminarA(window.muestra.mapa.ancla(id).tile), ancla);
+		await quieto(f);
+		await f.click(`.caja .opciones button:text-is("${boton}")`, { timeout: 5000 });
+	}
+	prueba('la compuerta se abre', await f.evaluate(() => window.muestra.sesion.estado.partida.diario.includes('molino')));
+	await f.evaluate(() => window.muestra.caminarA([109, 268]));
+	await quieto(f);
+	await p.waitForTimeout(800);
+	await foto(p, `${nombre}-rueda`);
 	const cajas = await f.evaluate(() => [...document.querySelectorAll('button, .caja, h1')].map((x) => { const r = x.getBoundingClientRect(); return [x.textContent.trim().slice(0, 20), r.left, r.right, r.bottom, r.height]; }).filter((r) => r[1] < -0.5 || r[2] > innerWidth + 0.5 || r[3] > innerHeight + 0.5));
 	prueba('nada se sale de la pantalla', cajas.length === 0, JSON.stringify(cajas));
 
@@ -111,6 +122,8 @@ for (const [nombre, w, h, dpr, ruta] of [['390', 390, 844, 3, '/p'], ['360', 360
 	const lento = await c.newCDPSession(p);
 	await lento.send('Emulation.setCPUThrottlingRate', { rate: movil ? 4 : 1 });
 	await f.evaluate(() => window.muestra.caminarA([126, 256]));
+	await p.waitForTimeout(500);
+	await foto(p, `${nombre}-trota`);
 	const cps = await f.evaluate(() => new Promise((ok) => { const a = window.muestra.medidas.cuadros, t = performance.now(); setTimeout(() => ok(((window.muestra.medidas.cuadros - a) * 1000) / (performance.now() - t)), 3000); }));
 	await lento.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 	prueba('va fluido', cps > 25, `${cps.toFixed(0)} cuadros por segundo`);

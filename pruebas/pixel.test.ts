@@ -2,7 +2,8 @@
 // todas las anclas de la muestra se alcanzan caminando y que cada pieza existe en el atlas.
 import { expect, test } from 'bun:test';
 import atlas from '../src/pixel/atlas.json';
-import { COSAS, crearMundo, LIMITE, sueloEn } from '../src/pixel/mundo';
+import { Andar, PASEO, porCuadro } from '../src/pixel/andar';
+import { ACEQUIA, COSAS, crearMundo, LIMITE, sueloEn } from '../src/pixel/mundo';
 import { aIso, deIso } from '../src/pixel/suelo';
 import { Caminante } from '../src/nucleo/movimiento';
 import type { Casilla } from '../src/nucleo/mapa';
@@ -35,6 +36,7 @@ test('todas las piezas están en el atlas', () => {
 	for (const c of cosas) if (!propias.has(c.id)) expect(Object.keys(atlas)).toContain(c.id);
 	for (const v of ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']) {
 		expect(Object.keys(atlas)).toContain(`v-quieto-${v}-0`);
+		for (let i = 0; i < 6; i++) expect(Object.keys(atlas)).toContain(`v-quieto-${v}-${i}`);
 		for (let i = 0; i < 8; i++) for (const e of ['caminar', 'correr']) expect(Object.keys(atlas)).toContain(`v-${e}-${v}-${i}`);
 	}
 });
@@ -70,4 +72,36 @@ test('la proyección es la del juego a la mitad y la plaza es de losa', () => {
 	expect(p.y).toBeCloseTo(274.8);
 	expect(sueloEn(mapa, 128, 279)).toBe('piedra');
 	expect(sueloEn(mapa, 97, 260)).toBe('agua');
+});
+
+test('el paso va con la distancia: ocho cuadros por ciclo, sin patinar, y al parar respira', () => {
+	for (const [v, dx, dy] of [['E', 1, -1], ['S', 1, 1], ['SE', 1, 0], ['NW', -1, 0], ['W', -1, 1]] as const) {
+		const c = { x: 0, y: 0, rapidez: PASEO, rumbo: Math.atan2(dy, dx), estado: 'caminando' as 'caminando' | 'reposo' };
+		const a = new Andar(c);
+		const ciclo = porCuadro('caminar', v) * 8;
+		const l = Math.hypot(dx, dy);
+		const px = Math.hypot(...(Object.values(aIso(dx / l, dy / l)) as [number, number]));
+		const visto: number[] = [];
+		for (let t = 0, d = 0; d < ciclo * 2; t += 1 / 60, d += (PASEO / 60) * px) {
+			const p = a.actualizar(c, t);
+			expect([p.andar, p.vista]).toEqual(['caminar', v]);
+			if (visto.at(-1) !== p.fotograma) visto.push(p.fotograma);
+			c.x += ((dx / l) * PASEO) / 60;
+			c.y += ((dy / l) * PASEO) / 60;
+		}
+		expect(visto.slice(0, 16)).toEqual([6, 7, 0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5]);
+		// Entre uno y medio y dos ciclos y pico por segundo: un paseo, ni robot ni carrera.
+		expect((PASEO * px) / ciclo).toBeGreaterThan(1.5);
+		expect((PASEO * px) / ciclo).toBeLessThan(2.3);
+		c.estado = 'reposo';
+		const quietos = new Set<number>();
+		for (let k = 0; k < 600; k++) quietos.add(a.actualizar(c, 100 + k / 60).fotograma);
+		expect([...quietos].sort()).toEqual([0, 1, 2, 3, 4, 5]);
+	}
+});
+
+test('el canal de entrada va de la compuerta a la rueda y se cruza por la pasarela', () => {
+	for (const [x, y] of ACEQUIA) expect(mapa.bloqueada(x, y)).toBe(!(x === 104 && (y === 250 || y === 251)));
+	expect(sueloEn(mapa, 104.5, 260)).toBe('acequia');
+	expect(sueloEn(mapa, 104.5, 250.5)).toBe('puente');
 });

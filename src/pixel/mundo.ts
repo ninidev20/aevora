@@ -10,7 +10,22 @@ import { Mapa, type DatosMundo } from '../nucleo/mapa';
 export const LIMITE = [90, 246, 158, 302] as const;
 /** Centro de la plaza (el pozo ocupa 127-128, 273-274). */
 export const CENTRO = { x: 128, y: 274 };
-export const RADIO = 8.6;
+
+/**
+ * El canal de entrada del molino: sale de la compuerta, baja junto a la calle vieja y pasa bajo la
+ * rueda. En la partida está seco hasta que se abre la compuerta. Se cruza por la pasarela.
+ * El trazado es propuesta de Klarihel.
+ */
+export const ACEQUIA: readonly [number, number][] = [
+	[102, 247],
+	[103, 247],
+	...Array.from({ length: 19 }, (_, k): [number, number] => [104, 247 + k]),
+	...Array.from({ length: 8 }, (_, k): [number, number] => [105 + k, 265])
+];
+/** Por dónde corre el agua, de la compuerta a la rueda. */
+export const CAUCE: readonly [number, number][] = [[102, 247.5], [104.5, 247.5], [104.5, 265.5], [113, 265.5]];
+const enAcequia = new Set(ACEQUIA.map(([x, y]) => x * 4096 + y));
+const enPasarela = (x: number, y: number) => x === 104 && (y === 250 || y === 251);
 
 export interface Cosa {
 	/** Pieza del atlas; «molino» y «baranda» tienen dibujo propio. */
@@ -86,7 +101,7 @@ export const COSAS: readonly Cosa[] = [
 	cosa('maceta-blanca', 117, 271),
 	cosa('banco', 138, 274),
 	// Muro del pueblo, con la entrada al norte.
-	...muro(104, 5, 248),
+	...muro(106, 5, 248),
 	...muro(133, 8, 248),
 	cosa('arco', 123, 248, { libres: [[1, 0], [2, 0], [3, 0], [4, 0]], sombra: null }),
 	// Árboles.
@@ -127,7 +142,7 @@ export const COSAS: readonly Cosa[] = [
 	cosa('cerca-x', 110, 272),
 	cosa('compuerta', 101, 247, { sombra: null }),
 	// Matas (se rodean) y flores bajas (se pisan).
-	...([['z-azalea', 118, 266], ['z-boj', 116, 262], ['z-azalea', 137, 260], ['z-boj', 132, 260], ['z-boj', 139, 260], ['z-azalea', 144, 259], ['z-hortensia', 143, 270], ['z-azalea', 117, 282], ['z-boj', 118, 289], ['z-azalea', 112, 290], ['z-hortensia', 138, 288], ['z-azalea', 132, 287], ['z-boj', 129, 287], ['z-azalea', 123, 286], ['z-azalea', 144, 283], ['z-boj', 151, 286], ['z-azalea', 122, 252], ['z-boj', 130, 256], ['z-azalea', 130, 259], ['z-boj', 107, 260], ['z-azalea', 103, 254], ['z-boj', 103, 270], ['z-boj', 119, 285]] as [string, number, number][]).map((m) => cosa(...m)),
+	...([['z-azalea', 118, 264], ['z-boj', 116, 262], ['z-azalea', 137, 260], ['z-boj', 132, 260], ['z-boj', 139, 260], ['z-azalea', 144, 259], ['z-hortensia', 143, 270], ['z-azalea', 117, 282], ['z-boj', 118, 289], ['z-azalea', 112, 290], ['z-hortensia', 138, 288], ['z-azalea', 132, 287], ['z-boj', 129, 287], ['z-azalea', 123, 286], ['z-azalea', 144, 283], ['z-boj', 151, 286], ['z-azalea', 122, 252], ['z-boj', 130, 256], ['z-azalea', 130, 259], ['z-boj', 107, 260], ['z-azalea', 103, 254], ['z-boj', 103, 270], ['z-boj', 119, 285]] as [string, number, number][]).map((m) => cosa(...m)),
 	...([['z-flores', 121, 285], ['z-helecho', 117, 275], ['z-flores', 116, 277], ['z-flores', 138, 266], ['z-helecho', 136, 263], ['z-flores', 131, 261], ['z-flores', 122, 260], ['z-helecho', 140, 284], ['z-flores', 137, 283], ['z-flores', 131, 294], ['z-helecho', 120, 296], ['z-flores', 109, 274], ['z-flores', 104, 275], ['z-helecho', 148, 263], ['z-flores', 150, 267], ['z-flores', 153, 266], ['z-petalos', 119, 275], ['z-petalos', 116, 272], ['z-petalos', 140, 284], ['z-petalos', 137, 281], ['z-hojas', 141, 252], ['z-hojas', 138, 253], ['z-hojas', 132, 293], ['z-petalos', 107, 258], ['z-petalos', 132, 255]] as [string, number, number][]).map((m) => flor(...m))
 ];
 
@@ -183,12 +198,11 @@ export function crearMundo(): MundoPixel {
 		if (!c.bloquea) return;
 		const libres = new Set((c.libres ?? []).map(([x, y]) => `${x},${y}`));
 		for (let y = 0; y < c.b; y++) for (let x = 0; x < c.a; x++) if (!libres.has(`${x},${y}`)) col[c.j + y][c.i + x] = '#';
-		// La rueda gira delante de la pared izquierda.
-		if (c.id === 'molino') for (let x = -1; x < 3; x++) col[c.j + c.b][c.i + x] = '#';
 	};
 	const armar = () => new Mapa({ ...d, collisionGrid: col.map((f) => f.join('')), tiposHuella: undefined });
 	const puestas = COSAS.filter((c) => !MATAS.has(c.id) || !trasCasa(c.i, c.j));
 	puestas.forEach(bloquear);
+	for (const [x, y] of ACEQUIA) if (!enPasarela(x, y)) col[y][x] = '#';
 	const mapa = armar();
 	// Matas y helechos sueltos en la hierba, lejos de los caminos y de las anclas.
 	const verde = (x: number, y: number) => sueloEn(mapa, x, y) === 'pasto';
@@ -214,17 +228,21 @@ function aTramo(x: number, y: number, ax: number, ay: number, bx: number, by: nu
 	const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
 	return Math.hypot(x - ax - dx * t, y - ay - dy * t);
 }
-// Calles de losa y senderos de tierra: [ax, ay, bx, by, medio ancho].
-const CALLES = [
-	[126, 230, 126, 266, 2],
-	[127, 282, 126, 320, 2.3],
-	[136, 277.5, 153, 277.5, 2.1],
-	[103, 281.5, 121, 280.5, 2.4],
-	[120, 270, 114.5, 266.5, 1.9]
+// Losa: rectángulos de casillas [x0, y0, x1, y1), con bordes rectos como en la lámina 02.
+const LOSAS = [
+	[120, 266, 133, 282], // plaza
+	[133, 269, 136, 280],
+	[124, 226, 129, 266], // calle del norte
+	[124, 282, 129, 324], // calle del sur
+	[136, 275, 153, 280], // calle de la panadería
+	[102, 279, 120, 284], // calle del puente
+	[113, 266, 120, 269], // entrada del molino
+	[113, 262, 116, 266]
 ] as const;
+// Senderos de tierra: [ax, ay, bx, by, medio ancho].
 const SENDAS = [
-	[115, 266, 109, 267.5, 1.6],
-	[114.5, 266, 118, 260.5, 1.3],
+	[113, 267.5, 106, 267.5, 1.3],
+	[115, 262, 118, 260.5, 1.3],
 	[118, 260.5, 103, 251, 1.2],
 	[103, 251, 102.5, 247.5, 1.3],
 	[134.5, 261, 130, 266, 1.2],
@@ -236,14 +254,16 @@ const SENDAS = [
 	[116.5, 254.5, 118, 260, 1]
 ] as const;
 
-export type Suelo = 'pasto' | 'tierra' | 'piedra' | 'agua' | 'puente';
+export type Suelo = 'pasto' | 'tierra' | 'piedra' | 'agua' | 'puente' | 'acequia';
 /** Qué suelo se ve en un punto (continuo). Es solo dibujo: no cambia por dónde se camina. */
 export function sueloEn(mapa: Mapa, x: number, y: number): Suelo {
-	const t = mapa.terreno(Math.floor(x), Math.floor(y));
+	const cx = Math.floor(x);
+	const cy = Math.floor(y);
+	const t = mapa.terreno(cx, cy);
 	if (t === '~') return 'agua';
-	if (t === '=') return 'puente';
-	if (Math.hypot(x - CENTRO.x, y - CENTRO.y) < RADIO) return 'piedra';
-	for (const [ax, ay, bx, by, r] of CALLES) if (aTramo(x, y, ax, ay, bx, by) < r) return 'piedra';
+	if (t === '=' || enPasarela(cx, cy)) return 'puente';
+	if (enAcequia.has(cx * 4096 + cy)) return 'acequia';
+	for (const [ax, ay, bx, by] of LOSAS) if (cx >= ax && cx < bx && cy >= ay && cy < by) return 'piedra';
 	for (const [ax, ay, bx, by, r] of SENDAS) if (aTramo(x, y, ax, ay, bx, by) < r) return 'tierra';
 	return 'pasto';
 }

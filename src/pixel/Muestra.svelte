@@ -20,7 +20,7 @@
 
 <header>
 	<h1>Aevora</h1>
-	<p>Muestra en pixel art, con el estilo C de Arais</p>
+	<p>Muestra en pixel art</p>
 </header>
 
 <div class="zoom">
