@@ -297,11 +297,15 @@
 	}
 	@media (max-width: 350px) {
 		nav {
-			gap: 9px;
+			gap: 8px;
 		}
 		nav button {
-			padding: 0 9px;
-			font-size: 14px;
+			padding: 0 6px;
+			font-size: 13px;
+		}
+		nav span {
+			padding: 8px 7px;
+			font-size: 13px;
 		}
 	}
 	@media (min-width: 900px) {
