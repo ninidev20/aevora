@@ -7,10 +7,13 @@ import type { Pose } from '../juego/sprite';
 import { Andar } from './andar';
 import { LIMITE, type Cosa, type MundoPixel } from './mundo';
 import { aIso, SueloPixel } from './suelo';
+import { Vecino } from './vecinos';
 
 type Sitio = [x: number, y: number, w: number, h: number, px: number, py: number];
 const S = sitios as unknown as Record<string, Sitio>;
 const TINTA = '#371332';
+/** Las vistas hacia la izquierda son el espejo de estas. */
+const DEL_OTRO_LADO: Partial<Record<Pose['vista'], Pose['vista']>> = { SW: 'SE', W: 'E', NW: 'NE' };
 
 export interface Vista {
 	/** Centro de la cámara en píxeles del mundo. */
@@ -27,13 +30,6 @@ interface Alto {
 	clave: number;
 	/** 0 en el pueblo; 1 y 2 en el bosque, cada vez más oscuro. */
 	lejos: number;
-}
-
-/** Alguien del pueblo, quieto junto a su ancla. */
-interface Vecino {
-	id: 'nela' | 'galo';
-	x: number;
-	y: number;
 }
 
 interface Mota {
@@ -71,11 +67,7 @@ export class Escena {
 			.sort((a, b) => a.clave - b.clave);
 		this.andar = new Andar(yo);
 		this.pose = this.andar.actualizar(yo, 0);
-		const en = (id: string) => mundo.mapa.ancla(id).tile;
-		this.vecinos = [
-			{ id: 'nela', x: en('nela')[0] + 0.7, y: en('nela')[1] - 1.2 },
-			{ id: 'galo', x: en('galo')[0] - 1.5, y: en('galo')[1] - 0.2 }
-		];
+		this.vecinos = [new Vecino('nela', mundo.mapa.ancla('nela').tile), new Vecino('galo', mundo.mapa.ancla('galo').tile), new Vecino('piedra', null)];
 	}
 
 	usarAtlas(im: CanvasImageSource & { width: number; height: number }): void {
@@ -97,15 +89,23 @@ export class Escena {
 		return this.atlas !== null;
 	}
 
-	private poner(ctx: CanvasRenderingContext2D, id: string, u: number, v: number, lejos = 0): void {
+	private poner(ctx: CanvasRenderingContext2D, id: string, u: number, v: number, lejos = 0, espejo = false): void {
 		const s = S[id];
 		const de = lejos ? this.lejanos[lejos - 1] : this.atlas;
-		if (s && de) ctx.drawImage(de, s[0], s[1], s[2], s[3], u - s[4], v - s[5], s[2], s[3]);
+		if (!s || !de) return;
+		if (espejo) {
+			ctx.save();
+			ctx.translate(u + 1, v);
+			ctx.scale(-1, 1);
+			ctx.drawImage(de, s[0], s[1], s[2], s[3], -s[4], -s[5], s[2], s[3]);
+			ctx.restore();
+		} else ctx.drawImage(de, s[0], s[1], s[2], s[3], u - s[4], v - s[5], s[2], s[3]);
 	}
 
 	/** ¿Se tocó a Nela, a Galo o la boca del horno? Devuelve el ancla a la que hay que ir. */
 	tocado(u: number, v: number): string | null {
 		for (const q of this.vecinos) {
+			if (!q.ancla) continue;
 			const p = aIso(q.x, q.y);
 			if (Math.abs(u - p.u) < 10 && v < p.v + 4 && v > p.v - 44) return q.id;
 		}
@@ -132,11 +132,12 @@ export class Escena {
 		}
 
 		this.pose = this.andar.actualizar(this.yo, t);
+		for (const q of this.vecinos) q.actualizar(dt, this.yo, quieto);
 		const yo = aIso(this.yo.x, this.yo.y);
 		const visibles = this.altos.filter((a) => a.u > u0 - 80 && a.u < u0 + w + 80 && a.v > v0 - 40 && a.v < v0 + h + 130);
 		// Personajes: cada uno va después de la última pieza que le queda detrás.
 		const gente: { x: number; y: number; tras: number; pintar: () => void }[] = [
-			...this.vecinos.map((q) => ({ x: q.x, y: q.y, tras: -1, pintar: () => this.vecino(ctx, q, yo, u0, v0) })),
+			...this.vecinos.map((q) => ({ x: q.x, y: q.y, tras: -1, pintar: () => this.vecino(ctx, q, u0, v0, quieto) })),
 			{ x: this.yo.x, y: this.yo.y, tras: -1, pintar: () => this.viajero(ctx, u0, v0, 1) }
 		];
 		for (const g of gente) {
@@ -240,18 +241,16 @@ export class Escena {
 		caja(-12, -26, 23, 3, '#eda766');
 	}
 
-	private vecino(ctx: CanvasRenderingContext2D, q: Vecino, yo: { u: number; v: number }, u0: number, v0: number): void {
+	private vecino(ctx: CanvasRenderingContext2D, q: Vecino, u0: number, v0: number, quieto: boolean): void {
 		const o = aIso(q.x, q.y);
-		const du = yo.u - o.u;
-		const dv = yo.v - o.v;
-		const lado = du >= 0 ? 'e' : 'o';
-		const inc = dv / Math.max(1, Math.abs(du));
-		const cerca = Math.hypot(du, dv) < 150;
-		const vista = !cerca ? 'se' : inc < -0.35 ? `n${lado}` : inc > 0.35 ? `s${lado}` : lado;
 		const u = Math.round(o.u) - u0;
 		const v = Math.round(o.v) - v0;
+		if (q.id === 'piedra') {
+			this.sombraPies(ctx, u, v, 14);
+			return this.poner(ctx, q.pieza(quieto), u, v);
+		}
 		this.sombraPies(ctx, u, v);
-		this.poner(ctx, `${q.id}-${vista}`, u, v);
+		this.poner(ctx, q.pieza(quieto), u, v, 0, q.espejo);
 	}
 
 	private viajero(ctx: CanvasRenderingContext2D, u0: number, v0: number, sombra: number): void {
@@ -271,12 +270,14 @@ export class Escena {
 			ctx.fillRect(u - 5, v - 30, 10, 4);
 			return;
 		}
-		this.poner(ctx, `v-${this.pose.andar}-${this.pose.vista}-${this.pose.fotograma}`, u, v);
+		const { andar, vista, fotograma } = this.pose;
+		const dibujada = DEL_OTRO_LADO[vista];
+		this.poner(ctx, `v-${andar}-${dibujada ?? vista}-${fotograma}`, u, v, 0, !!dibujada);
 	}
 
-	private sombraPies(ctx: CanvasRenderingContext2D, u: number, v: number): void {
+	private sombraPies(ctx: CanvasRenderingContext2D, u: number, v: number, mas = 0): void {
 		ctx.fillStyle = 'rgba(40, 24, 56, 0.34)';
-		for (const [y, w] of [[-2, 10], [-1, 14], [0, 16], [1, 14], [2, 8]] as const) ctx.fillRect(u - w / 2 + 2, v + y, w, 1);
+		for (const [y, w] of [[-2, 10], [-1, 14], [0, 16], [1, 14], [2, 8]] as const) ctx.fillRect(u - (w + mas) / 2 + 2, v + y, w + mas, 1);
 	}
 
 	private rombo(ctx: CanvasRenderingContext2D, u: number, v: number, dentro: number, color: string): void {

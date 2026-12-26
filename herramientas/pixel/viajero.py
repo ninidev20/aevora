@@ -601,17 +601,14 @@ def espejo(x):
 
 
 def piezas():
-    """Todos los cuadros para el atlas: {'v-caminar-SE-3': (imagen, [apoyo x, apoyo y])}."""
+    """Los cuadros para el atlas (el otro lado lo voltea el juego): {'v-caminar-SE-3': (imagen, [apoyo x, apoyo y])}."""
     d = {}
     for e, n in CUADROS.items():
         for v in VISTAS:
             for i in range(n):
                 im, (px, py) = dibujar(e, v, i)
                 b = im.getbbox()
-                x = im.crop(b), [px - b[0], py - b[1]]
-                d[f'v-{e}-{v}-{i}'] = x
-                if v in ESPEJO:
-                    d[f'v-{e}-{ESPEJO[v]}-{i}'] = espejo(x)
+                d[f'v-{e}-{v}-{i}'] = im.crop(b), [px - b[0], py - b[1]]
     return d
 
 

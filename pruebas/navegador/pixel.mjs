@@ -85,7 +85,8 @@ for (const [nombre, w, h, dpr, ruta] of [['390', 390, 844, 3, '/p'], ['360', 360
 	await f.evaluate(() => window.muestra.caminarA([119, 268]));
 	await quieto(f);
 	await p.waitForTimeout(500);
-	const n = await f.evaluate(() => window.muestra.pantallaDe(114.2, 264.3));
+	// Ella pasea: se la toca donde esté.
+	const n = await f.evaluate(() => { const q = window.muestra.vecinos.find((v) => v.id === 'nela'); return window.muestra.pantallaDe(q.x - 0.5, q.y - 0.5); });
 	await tocar(n.x, n.y - 25);
 	await p.waitForTimeout(200);
 	await quieto(f);
@@ -117,6 +118,13 @@ for (const [nombre, w, h, dpr, ruta] of [['390', 390, 844, 3, '/p'], ['360', 360
 	await foto(p, `${nombre}-rueda`);
 	const cajas = await f.evaluate(() => [...document.querySelectorAll('button, .caja, h1')].map((x) => { const r = x.getBoundingClientRect(); return [x.textContent.trim().slice(0, 20), r.left, r.right, r.bottom, r.height]; }).filter((r) => r[1] < -0.5 || r[2] > innerWidth + 0.5 || r[3] > innerHeight + 0.5));
 	prueba('nada se sale de la pantalla', cajas.length === 0, JSON.stringify(cajas));
+
+	// Nela, Galo y la piedra dan su vuelta cuando no hay nadie cerca.
+	await f.evaluate(() => window.muestra.caminarA([122, 275]));
+	await quieto(f);
+	const giran = await f.evaluate(() => new Promise((ok) => { const v = window.muestra.vecinos, a = v.map((q) => [q.x, q.y]), se = new Set(); const t = performance.now(); const m = setInterval(() => { v.forEach((q, i) => Math.hypot(q.x - a[i][0], q.y - a[i][1]) > 0.3 && se.add(q.id)); if (se.size === 3 || performance.now() - t > 20000) { clearInterval(m); ok([...se].sort().join()); } }, 60); }));
+	prueba('los tres pasean', giran === 'galo,nela,piedra', giran);
+	await foto(p, `${nombre}-paseo`);
 
 	// Fluidez caminando con el procesador cuatro veces más lento.
 	const lento = await c.newCDPSession(p);

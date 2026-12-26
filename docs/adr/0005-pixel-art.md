@@ -16,3 +16,4 @@ Fecha: 2026-12-26. Decisión de Ricardo: rehacer bien Aevora en pixel art, con a
 - El canal de entrada del molino está seco hasta abrir la compuerta, como dice la partida. Su trazado es propuesta de Klarihel.
 - La losa sigue la cuadrícula de casillas, como en la lámina 02.
 - El suelo no usa imágenes: se calcula por píxel y se guarda por cuadros. Pesa solo su código.
+- Ricardo aprobó la caminata del Viajero (26 dic 2026). Nela, Galo y la piedra con cristales siguen la misma regla. La piedra mide 40 px en su cuadrícula real; como Arais la dibujó solo de frente, camina de lado. Sus paseos por la plaza son propuesta de Klarihel.

@@ -17,6 +17,7 @@ import numpy as np
 from PIL import Image, ImageEnhance
 from scipy import ndimage
 import gente
+import piedra
 import viajero
 
 RAIZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
@@ -260,9 +261,12 @@ if __name__ == '__main__':
     L = leer(sys.argv[1])
     d = piezas(L)
     d.update(gente.piezas())
+    d.update(piedra.piezas())
     # El Viajero trae sus propios píxeles y su caminata en viajero.py.
     d.update(viajero.piezas())
     json.dump({e: {v: round(x, 2) for v, x in a.items()} for e, a in viajero.AVANCE.items()}, open(os.path.join(RAIZ, 'src/pixel/viajero.json'), 'w'), separators=(',', ':'))
+    pasos = {q: {v: round(x, 2) for v, x in a.items()} for q, a in gente.AVANCE.items()}
+    json.dump({**pasos, 'piedra': piedra.AVANCE}, open(os.path.join(RAIZ, 'src/pixel/vecinos.json'), 'w'), separators=(',', ':'))
     im, sitio = empacar(d)
     f = os.path.join(RAIZ, 'src/pixel/atlas.png')
     a_paleta(im).save(f, optimize=True, transparency=0)

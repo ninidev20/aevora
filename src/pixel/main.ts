@@ -234,6 +234,7 @@ im.src = urlAtlas;
 	vista,
 	medidas,
 	sesion,
+	vecinos: escena.vecinos,
 	get escala() {
 		return escala;
 	},

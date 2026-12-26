@@ -5,6 +5,7 @@ import atlas from '../src/pixel/atlas.json';
 import { Andar, PASEO, porCuadro } from '../src/pixel/andar';
 import { ACEQUIA, COSAS, crearMundo, LIMITE, sueloEn } from '../src/pixel/mundo';
 import { aIso, deIso } from '../src/pixel/suelo';
+import { RUTINAS, Vecino } from '../src/pixel/vecinos';
 import { Caminante } from '../src/nucleo/movimiento';
 import type { Casilla } from '../src/nucleo/mapa';
 
@@ -34,8 +35,8 @@ test('todas las piezas están en el atlas', () => {
 	const propias = new Set(['compuerta', 'horno']);
 	for (const id of ['horno-apagado', 'horno-encendido', ...[0, 1, 2, 3, 4, 5].map((i) => `rueda-${i}`)]) expect(Object.keys(atlas)).toContain(id);
 	for (const c of cosas) if (!propias.has(c.id)) expect(Object.keys(atlas)).toContain(c.id);
-	for (const v of ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']) {
-		expect(Object.keys(atlas)).toContain(`v-quieto-${v}-0`);
+	// Las vistas hacia la izquierda se dibujan volteadas.
+	for (const v of ['N', 'NE', 'E', 'SE', 'S']) {
 		for (let i = 0; i < 3; i++) expect(Object.keys(atlas)).toContain(`v-quieto-${v}-${i}`);
 		for (let i = 0; i < 8; i++) for (const e of ['caminar', 'correr']) expect(Object.keys(atlas)).toContain(`v-${e}-${v}-${i}`);
 	}
@@ -104,4 +105,41 @@ test('el canal de entrada va de la compuerta a la rueda y se cruza por la pasare
 	for (const [x, y] of ACEQUIA) expect(mapa.bloqueada(x, y)).toBe(!(x === 104 && (y === 250 || y === 251)));
 	expect(sueloEn(mapa, 104.5, 260)).toBe('acequia');
 	expect(sueloEn(mapa, 104.5, 250.5)).toBe('puente');
+});
+
+test('Nela, Galo y la piedra pasean por casillas libres y con todos sus cuadros', () => {
+	const lejos = { x: 150, y: 290, destino: null };
+	for (const id of ['nela', 'galo', 'piedra'] as const) {
+		const q = new Vecino(id, id === 'piedra' ? null : mapa.ancla(id).tile);
+		const cuadros = new Set<string>();
+		const puntos = new Set<string>();
+		for (let k = 0; k < 60 * 60; k++) {
+			const antes = [q.x, q.y];
+			q.actualizar(1 / 60, lejos);
+			expect(`${id} ${Math.floor(q.x)},${Math.floor(q.y)} ${mapa.bloqueada(Math.floor(q.x), Math.floor(q.y))}`).toEndWith('false');
+			expect(Math.hypot(q.x - antes[0], q.y - antes[1])).toBeLessThanOrEqual(RUTINAS[id].ritmo / 60 + 1e-9);
+			cuadros.add(q.pieza());
+			for (const p of RUTINAS[id].puntos) if (p[0] === q.x && p[1] === q.y) puntos.add(String(p));
+		}
+		expect(puntos.size).toBe(RUTINAS[id].puntos.length);
+		for (const c of cuadros) expect(Object.keys(atlas)).toContain(c);
+		expect([...cuadros].filter((c) => c.includes('caminar')).length).toBeGreaterThanOrEqual(8);
+	}
+});
+
+test('si vas a hablarles vuelven a su puesto, y si te acercas se paran a mirarte', () => {
+	for (const id of ['nela', 'galo'] as const) {
+		const a = mapa.ancla(id).tile;
+		for (let salida = 0; salida < 20; salida += 0.7) {
+			const q = new Vecino(id, a);
+			for (let t = 0; t < salida; t += 1 / 60) q.actualizar(1 / 60, { x: 150, y: 290, destino: null });
+			for (let t = 0; t < 5; t += 1 / 60) q.actualizar(1 / 60, { x: a[0] + 0.5, y: a[1] + 0.5, destino: null });
+			expect([q.x, q.y]).toEqual([...RUTINAS[id].puntos[0]]);
+			expect(q.pieza()).toContain('quieto');
+		}
+	}
+	const p = new Vecino('piedra', null);
+	const d = { x: p.x + 1, y: p.y, destino: null };
+	for (let k = 0; k < 600; k++) p.actualizar(1 / 60, d);
+	expect([p.x, p.y]).toEqual([...RUTINAS.piedra.puntos[0]]);
 });
