@@ -14,12 +14,8 @@ export const TROTE = 3.4;
 const CORRE_DESDE = 2.7;
 const CAMINA_BAJO = 2.45;
 
-// Reposo: respira tres veces y parpadea un instante. [cuadro, segundos]
-const REPOSO: [number, number][] = [
-	...[0, 1, 2].flatMap((): [number, number][] => [[0, 0.5], [1, 0.45], [2, 0.3], [3, 0.5], [4, 0.45]]),
-	[5, 0.13],
-	[0, 0.2]
-];
+// Reposo: respira y cada tanto parpadea. [cuadro, segundos]
+const REPOSO: [number, number][] = [[0, 1], [1, 0.8], [0, 1], [1, 0.8], [0, 0.5], [2, 0.13], [0, 0.4], [1, 0.8]];
 const VUELTA = REPOSO.reduce((s, r) => s + r[1], 0);
 
 export class Andar {

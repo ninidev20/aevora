@@ -46,7 +46,7 @@ function ajustar() {
 	const W = Math.max(1, Math.round(window.innerWidth * dpr));
 	const H = Math.max(1, Math.round(window.innerHeight * dpr));
 	// En celular caben unas nueve casillas de ancho; en computadora, unas veinte.
-	const base = Math.max(1, Math.round(Math.min(W, H) / (W < H ? 290 : 380)));
+	const base = Math.max(1, Math.round(Math.min(W, H) / (W < H ? 218 : 285)));
 	escala = Math.max(1, Math.min(base + 3, base + ajuste));
 	ajuste = escala - base;
 	vista.w = Math.ceil(W / escala);
@@ -69,7 +69,7 @@ const objetivo = () => {
 	const sube = sesion.estado.ancla && visibles.has(sesion.estado.ancla) ? vista.h * 0.12 : 0;
 	const a = aIso(LIMITE[0], LIMITE[3]);
 	const b = aIso(LIMITE[2], LIMITE[1]);
-	return { u: Math.max(a.u, Math.min(b.u, p.u + mirar.u)), v: p.v - 20 + mirar.v + sube };
+	return { u: Math.max(a.u, Math.min(b.u, p.u + mirar.u)), v: p.v - 15 + mirar.v + sube };
 };
 Object.assign(vista, objetivo());
 

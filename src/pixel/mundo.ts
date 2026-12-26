@@ -176,9 +176,9 @@ export function bosque(terreno: (x: number, y: number) => string): Cosa[] {
 function trasCasa(x: number, y: number): boolean {
 	return COSAS.some((c) => {
 		if (c.sombra !== 'casa') return false;
-		const du = (x + 0.5 - y - 0.5 - (c.i + c.a / 2 - c.j - c.b / 2)) * 16;
-		const dv = (x + y + 1 - (c.i + c.a / 2 + c.j + c.b / 2)) * 8;
-		return Math.abs(du) < 74 && dv < 0 && dv > -120;
+		const du = (x + 0.5 - y - 0.5 - (c.i + c.a / 2 - c.j - c.b / 2)) * 12;
+		const dv = (x + y + 1 - (c.i + c.a / 2 + c.j + c.b / 2)) * 6;
+		return Math.abs(du) < 56 && dv < 0 && dv > -90;
 	});
 }
 const MATAS = new Set(['z-azalea', 'z-boj', 'z-hortensia', 'z-flores', 'z-helecho', 'z-bayas', 'z-petalos', 'z-hojas', 'tocon']);

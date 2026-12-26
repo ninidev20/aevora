@@ -36,7 +36,7 @@ test('todas las piezas están en el atlas', () => {
 	for (const c of cosas) if (!propias.has(c.id)) expect(Object.keys(atlas)).toContain(c.id);
 	for (const v of ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']) {
 		expect(Object.keys(atlas)).toContain(`v-quieto-${v}-0`);
-		for (let i = 0; i < 6; i++) expect(Object.keys(atlas)).toContain(`v-quieto-${v}-${i}`);
+		for (let i = 0; i < 3; i++) expect(Object.keys(atlas)).toContain(`v-quieto-${v}-${i}`);
 		for (let i = 0; i < 8; i++) for (const e of ['caminar', 'correr']) expect(Object.keys(atlas)).toContain(`v-${e}-${v}-${i}`);
 	}
 });
@@ -65,8 +65,8 @@ test('se cruza el puente y nadie sale de la muestra', () => {
 	for (let y = y0 - 1; y <= y1 + 1; y++) for (const x of [x0 - 1, x1 + 1]) expect(mapa.bloqueada(x, y)).toBe(true);
 });
 
-test('la proyección es la del juego a la mitad y la plaza es de losa', () => {
-	expect(aIso(1, 0)).toEqual({ u: 16, v: 8 });
+test('la casilla mide 24 × 12 y la plaza es de losa', () => {
+	expect(aIso(1, 0)).toEqual({ u: 12, v: 6 });
 	const p = deIso(...(Object.values(aIso(127.3, 274.8)) as [number, number]));
 	expect(p.x).toBeCloseTo(127.3);
 	expect(p.y).toBeCloseTo(274.8);
@@ -96,7 +96,7 @@ test('el paso va con la distancia: ocho cuadros por ciclo, sin patinar, y al par
 		c.estado = 'reposo';
 		const quietos = new Set<number>();
 		for (let k = 0; k < 600; k++) quietos.add(a.actualizar(c, 100 + k / 60).fotograma);
-		expect([...quietos].sort()).toEqual([0, 1, 2, 3, 4, 5]);
+		expect([...quietos].sort()).toEqual([0, 1, 2]);
 	}
 });
 

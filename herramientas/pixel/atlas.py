@@ -6,7 +6,8 @@ La carpeta es Aevora-Arte-C.zip ya abierto: las láminas y recortes.json. No est
 peso; el original se guarda en RS Brain. Requiere Pillow, numpy y scipy.
 
 Las láminas son arte conceptual y su grano varía, así que cada píxel final toma el color que manda en
-su celda. Casilla de 32 × 16, adulto de 46. El apoyo de cada pieza es el centro de su huella.
+su celda. Casilla de 24 × 12: la medida la pone el Viajero, que en la lámina 03 mide 33 px exactos;
+casas, árboles y objetos bajan en la misma proporción (ESCALA) desde las metas del pedido. El apoyo de cada pieza es el centro de su huella.
 """
 import json
 import math
@@ -15,10 +16,12 @@ import sys
 import numpy as np
 from PIL import Image, ImageEnhance
 from scipy import ndimage
+import gente
 import viajero
 
 RAIZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
-TINTA = (58, 34, 52)
+TINTA = (55, 19, 50)
+ESCALA = 0.75
 
 
 def leer(carpeta):
@@ -135,21 +138,21 @@ def piezas(L):
     def chica(nombre, id, alto, colores, **k):
         """De una casilla: se apoya en el centro de su base."""
         im = L[id]
-        paso = im.height / alto
+        paso = im.height / (alto * ESCALA)
         _, h, cx, ancho = base(im)
         d[nombre] = pixelar(im, (cx, h - ancho / 4), paso, colores, **k)
 
     def edificio(nombre, id, alto, a, b, colores):
         """La esquina de abajo de la pared cae en la esquina de abajo de la huella."""
         im = L[id]
-        paso = im.height / alto
+        paso = im.height / (alto * ESCALA)
         x, h, _, _ = base(im)
-        d[nombre] = pixelar(im, (x - (a - b) * 8 * paso, h - ((a + b) * 4 - 2) * paso), paso, colores)
+        d[nombre] = pixelar(im, (x - (a - b) * 6 * paso, h - ((a + b) * 3 - 1.5) * paso), paso, colores)
 
     def ancha(nombre, im, ancho, a, b, colores):
         """De varias casillas, centrada en su huella."""
-        paso = im.width / ancho
-        d[nombre] = pixelar(im, (im.width / 2, im.height - (a + b) * 4 * paso), paso, colores)
+        paso = im.width / (ancho * ESCALA)
+        d[nombre] = pixelar(im, (im.width / 2, im.height - (a + b) * 3 * paso), paso, colores)
 
     edificio('casa-cal', 'casa-azul', 126, 3, 3, 40)
     edificio('casa-sillar', 'casa-cobre', 124, 3, 3, 40)
@@ -181,7 +184,7 @@ def piezas(L):
     # El cerezo deja ver un hueco oscuro en medio de la copa: a este tamaño parece un agujero.
     im, ap = d['cerezo']
     a = np.array(im)
-    hueco = a[34:48, 36:52]
+    hueco = a[25:36, 27:39]
     hueco[(hueco[:, :, :3] == TINTA).all(2)] = (190, 74, 116, 255)
     d['cerezo'] = Image.fromarray(a, 'RGBA'), ap
     # Los árboles se apoyan en el tronco, no en la copa.
@@ -202,7 +205,7 @@ def piezas(L):
     lado = 470
     lona = Image.new('RGBA', (lado, lado))
     lona.paste(r, ((lado - r.width) // 2, (lado - r.height) // 2))
-    paso = r.height / 62
+    paso = r.height / (62 * ESCALA)
     k = 0.84
     for i in range(6):
         g = lona.rotate(-i / 6 * 45, Image.Resampling.BICUBIC)
@@ -215,30 +218,13 @@ def piezas(L):
         canto = Image.fromarray(np.dstack([c, np.where((aro < r.height * 0.495) & (aro > r.height * 0.4), 255, 0)]).astype('uint8'), 'RGBA')
         oscura = canto.transform((lado, lado), Image.Transform.AFFINE, (1 / k, 0, lado / 2 - lado / 2 / k, -0.5 / k * 0.72, 1, lado / 4 / k * 0.72), Image.Resampling.NEAREST)
         t = Image.new('RGBA', (lado + 90, lado + 60))
-        for n in range(9, 0, -1):
+        for n in range(7, 0, -1):
             t.alpha_composite(oscura, (round(n * paso), round(45 - n * paso * 0.5)))
         t.alpha_composite(s, (0, 45))
         a = np.array(t)
         a[:, :, 3] = np.where(a[:, :, 3] > 127, 255, 0)
         d[f'rueda-{i}'] = pixelar(Image.fromarray(a, 'RGBA'), (lado / 2, lado / 2 + 45), paso, 12, contorno=True)
     return d
-
-
-def persona(vistas, alto, colores):
-    """Vistas de una persona con la misma escala y la misma paleta, apoyadas entre los pies."""
-    tira = Image.new('RGBA', (sum(v.width for v in vistas.values()), max(v.height for v in vistas.values())))
-    x = 0
-    for v in vistas.values():
-        tira.paste(v, (x, 0))
-        x += v.width
-    a = np.asarray(tira)
-    pal = Image.fromarray(a[a[:, :, 3] > 0][:, :3].reshape(-1, 1, 3)).quantize(colores, method=Image.Quantize.MEDIANCUT, kmeans=3)
-    paso = np.mean([v.height for v in vistas.values()]) / alto
-    out = {}
-    for id, v in vistas.items():
-        _, h, cx, _ = base(v)
-        out[id] = pixelar(v, (cx, h - 3 * paso), paso, colores, paleta=pal)
-    return out
 
 
 def empacar(d, ancho=512):
@@ -257,7 +243,7 @@ def empacar(d, ancho=512):
     return im, {k: [*pos[k], *d[k][0].size, *d[k][1]] for k in sorted(d)}
 
 
-def a_paleta(im, n=160):
+def a_paleta(im, n=250):
     """PNG con paleta única y un índice transparente."""
     a = np.asarray(im)
     lleno = a[:, :, 3] > 0
@@ -273,11 +259,8 @@ def a_paleta(im, n=160):
 if __name__ == '__main__':
     L = leer(sys.argv[1])
     d = piezas(L)
-    for q, alto in (('nela', 47), ('galo', 49)):
-        for v, x in persona({v: L[f'{q}-{v}'] for v in ('SE', 'E', 'NE')}, alto, 18).items():
-            d[f'{q}-{v.lower()}'] = x
-            d[f"{q}-{v.lower().replace('e', 'o')}"] = voltear(x)
-    # El Viajero no sale de la lámina: está dibujado cuadro por cuadro en viajero.py.
+    d.update(gente.piezas())
+    # El Viajero trae sus propios píxeles y su caminata en viajero.py.
     d.update(viajero.piezas())
     json.dump({e: {v: round(x, 2) for v, x in a.items()} for e, a in viajero.AVANCE.items()}, open(os.path.join(RAIZ, 'src/pixel/viajero.json'), 'w'), separators=(',', ':'))
     im, sitio = empacar(d)

@@ -6,9 +6,9 @@
 import { azar, CAUCE, LIMITE, sueloEn, type Cosa, type Suelo } from './mundo';
 import type { Mapa } from '../nucleo/mapa';
 
-/** Media casilla en píxeles finales: rombo de 32 × 16. */
-export const MW = 16;
-export const MH = 8;
+/** Media casilla en píxeles finales: rombo de 24 × 12. */
+export const MW = 12;
+export const MH = 6;
 export const aIso = (x: number, y: number) => ({ u: (x - y) * MW, v: (x + y) * MH });
 export const deIso = (u: number, v: number) => ({ x: (u / MW + v / MH) / 2, y: (v / MH - u / MW) / 2 });
 
@@ -17,7 +17,7 @@ export const LADO = 96;
 type RGB = [number, number, number];
 const c = (h: string): RGB => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 // Colores de las láminas 02 y 10 de Arais.
-const TINTA = c('3a2234');
+const TINTA = c('371332');
 const HIERBA = ['8fae3a', 'a3bd3f', 'afc643', 'bccd4b'].map(c);
 const HIERBA_OSCURA = c('5f8433');
 const BRIZNA = c('7c9c36');
@@ -117,13 +117,13 @@ export class SueloPixel {
 				const t = x - (k.i + k.a);
 				if (t >= -k.a && t < largo && y >= k.j - Math.max(0, t) * 0.55 && y < k.j + k.b - Math.max(0, t) * 0.55) return 1;
 			} else if (k.sombra === 'copa') {
-				const dx = (u - s.u - 10 - (k.dx ?? 0)) / 40;
-				const dy = (v - s.v - 3 - (k.dy ?? 0)) / 18;
+				const dx = (u - s.u - 8 - (k.dx ?? 0)) / 30;
+				const dy = (v - s.v - 2 - (k.dy ?? 0)) / 14;
 				const d = dx * dx + dy * dy;
 				if (d < 1 && ruido(u / 5, v / 3, 31) > d * 0.95 - 0.18) return 1;
 			} else {
-				const r = 6 + k.a * 5;
-				const dx = (u - s.u - 3) / (r + 3);
+				const r = 5 + k.a * 3.5;
+				const dx = (u - s.u - 2) / (r + 2);
 				const dy = (v - s.v - 1) / (r * 0.5);
 				if (dx * dx + dy * dy < 1) return 1;
 			}
@@ -159,13 +159,13 @@ export class SueloPixel {
 					// Canal angosto de piedra: la pared de atrás y, abajo, el lecho seco o el agua.
 					this.conAcequia.add(`${cu},${cv}`);
 					let alto = 0;
-					for (let n = 1; n <= 5 && !alto; n++) if (T(i, j - n) !== 'acequia') alto = n;
+					for (let n = 1; n <= 4 && !alto; n++) if (T(i, j - n) !== 'acequia') alto = n;
 					const n = ruido(u / 9, v / 5, 17);
 					if (alto && T(i, j - alto) === 'agua') k = TINTA;
 					else if (alto === 1 || T(i, j + 1) !== 'acequia') k = TINTA;
-					else if (alto && alto < 5) k = Math.floor(u / 9) !== Math.floor((u - 1) / 9) ? MURETE[2] : MURETE[alto === 2 ? 0 : 1];
-					else if (this.corre) k = alto === 5 ? AGUA_HONDA : AGUA[n < 0.4 ? 0 : n < 0.7 ? 1 : 2];
-					else k = alto === 5 || azar(u >> 1, v, 18) > 0.93 ? LECHO_HONDO : LECHO[n < 0.35 ? 0 : n < 0.7 ? 1 : 2];
+					else if (alto && alto < 4) k = Math.floor(u / 9) !== Math.floor((u - 1) / 9) ? MURETE[2] : MURETE[alto === 2 ? 0 : 1];
+					else if (this.corre) k = alto === 4 ? AGUA_HONDA : AGUA[n < 0.4 ? 0 : n < 0.7 ? 1 : 2];
+					else k = alto === 4 || azar(u >> 1, v, 18) > 0.93 ? LECHO_HONDO : LECHO[n < 0.35 ? 0 : n < 0.7 ? 1 : 2];
 				} else if (t === 'agua') {
 					// La orilla de arriba es un murete de piedra que baja al agua.
 					let alto = 0;
@@ -215,8 +215,8 @@ export class SueloPixel {
 				// El canto de piedra que bordea el agua, de los dos lados.
 				if (t === 'pasto' || t === 'tierra') {
 					let q = 0;
-					for (let n = 1; n <= 4 && !q; n++) if (mojado(T(i, j - n)) || mojado(T(i, j + n))) q = n;
-					if (q) k = q === 4 ? TINTA : Math.floor(u / 11) !== Math.floor((u - 1) / 11) ? MURETE[2] : q === 3 && mojado(T(i, j - 3)) ? MURETE[1] : CANTO;
+					for (let n = 1; n <= 3 && !q; n++) if (mojado(T(i, j - n)) || mojado(T(i, j + n))) q = n;
+					if (q) k = q === 3 ? TINTA : Math.floor(u / 11) !== Math.floor((u - 1) / 11) ? MURETE[2] : q === 2 && mojado(T(i, j - 2)) ? MURETE[1] : CANTO;
 				}
 				let [r, gg, b] = k;
 				if (!mojado(t) && this.sombra(cerca, x, y, u, v)) {
@@ -330,7 +330,7 @@ export class SueloPixel {
 			if (y > 249.7 && y < 252.3) continue;
 			const p = aIso(x, y);
 			const pu = Math.round(p.u) - u;
-			const pv = Math.round(p.v + 2 + azar(n, 1, 86) * 3) - v;
+			const pv = Math.round(p.v + 1 + azar(n, 1, 86) * 2) - v;
 			ctx.fillStyle = n % 3 ? '#a8f0ee' : '#e9fffb';
 			// Dos escalones de 2 × 1: la rayita sigue la inclinación de la casilla.
 			const baja = q.b[1] === q.a[1] ? 1 : -1;

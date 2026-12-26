@@ -10,7 +10,7 @@ import { aIso, SueloPixel } from './suelo';
 
 type Sitio = [x: number, y: number, w: number, h: number, px: number, py: number];
 const S = sitios as unknown as Record<string, Sitio>;
-const TINTA = '#3a2234';
+const TINTA = '#371332';
 
 export interface Vista {
 	/** Centro de la cámara en píxeles del mundo. */
@@ -107,10 +107,10 @@ export class Escena {
 	tocado(u: number, v: number): string | null {
 		for (const q of this.vecinos) {
 			const p = aIso(q.x, q.y);
-			if (Math.abs(u - p.u) < 12 && v < p.v + 5 && v > p.v - 50) return q.id;
+			if (Math.abs(u - p.u) < 10 && v < p.v + 4 && v > p.v - 44) return q.id;
 		}
 		const h = this.altos.find((a) => a.c.id === 'horno')!;
-		return Math.abs(u - h.u) < 24 && v > h.v - 42 && v < h.v + 14 ? 'horno' : null;
+		return Math.abs(u - h.u) < 18 && v > h.v - 32 && v < h.v + 11 ? 'horno' : null;
 	}
 
 	dibujar(ctx: CanvasRenderingContext2D, vista: Vista, t: number, dt: number, p: Partida, senales: string[], quieto: boolean, ms: number): void {
@@ -162,10 +162,10 @@ export class Escena {
 		const tapado = visibles.some((a, n) => {
 			if (n <= mio.tras) return false;
 			const s = S[a.c.id];
-			if (!s || s[3] < 60) return false;
+			if (!s || s[3] < 45) return false;
 			const x = Math.round(a.u + (a.c.dx ?? 0)) - s[4];
 			const y = Math.round(a.v + (a.c.dy ?? 0)) - s[5];
-			return x + 8 < pie.u + 8 && x + s[2] - 8 > pie.u - 8 && y + 6 < pie.v && y + s[3] > pie.v - 40;
+			return x + 8 < pie.u + 8 && x + s[2] - 8 > pie.u - 8 && y + 6 < pie.v && y + s[3] > pie.v - 30;
 		});
 		if (tapado) {
 			ctx.globalAlpha = 0.45;
@@ -182,14 +182,14 @@ export class Escena {
 		const v = Math.round(a.v + (a.c.dy ?? 0)) - v0;
 		if (a.c.id === 'molino') {
 			this.poner(ctx, 'molino', u, v);
-			// El eje sale de la pared a (−20, −17) del centro de la huella; la rueda va por delante.
-			this.poner(ctx, `rueda-${Math.floor(this.rueda) % 6}`, u - 27, v - 13);
+			// El eje sale de la pared a (−15, −13) del centro de la huella; la rueda va por delante.
+			this.poner(ctx, `rueda-${Math.floor(this.rueda) % 6}`, u - 20, v - 10);
 			// Con agua, la rueda salpica donde toca el canal.
 			if (p.diario.includes('molino'))
 				for (let n = 0; n < 16; n++) {
 					const f = (t * 1.7 + n * 0.37) % 1;
 					ctx.fillStyle = n % 3 ? '#e9fffb' : '#a8f0ee';
-					ctx.fillRect(u - 45 + ((n * 7) % 36), v + 21 - Math.round(((n * 7) % 36) * -0.12 + Math.sin(f * Math.PI) * (3 + (n % 4))), n % 2 ? 2 : 3, n % 4 ? 1 : 2);
+					ctx.fillRect(u - 34 + ((n * 7) % 27), v + 15 - Math.round(((n * 7) % 27) * -0.12 + Math.sin(f * Math.PI) * (2 + (n % 3))), n % 2 ? 2 : 3, n % 4 ? 1 : 2);
 				}
 			return;
 		}
@@ -197,8 +197,8 @@ export class Escena {
 		if (a.c.id !== 'horno') return this.poner(ctx, a.c.id, u, v, a.lejos);
 		// El horno se enciende con la leña, y el pan recién hecho queda en la repisa.
 		this.poner(ctx, p.horno === 0 ? 'horno-apagado' : 'horno-encendido', u, v);
-		const fu = u - 8;
-		const fv = v - 4;
+		const fu = u - 6;
+		const fv = v - 3;
 		if (p.horno) {
 			const n = Math.floor(t * 7);
 			ctx.fillStyle = '#ffe27a';
@@ -232,12 +232,12 @@ export class Escena {
 			ctx.fillStyle = color;
 			ctx.fillRect(u + x, v + y, w, h);
 		};
-		caja(-14, -30, 4, 30, '#c9783f');
-		caja(10, -30, 4, 30, '#a9582f');
-		caja(-9, abierta ? -26 : -16, 18, 13, '#e39955');
+		caja(-11, -23, 3, 23, '#c9783f');
+		caja(7, -23, 3, 23, '#a9582f');
+		caja(-7, abierta ? -20 : -12, 13, 10, '#e39955');
 		ctx.fillStyle = '#8a5633';
-		for (let k = 0; k < 3; k++) ctx.fillRect(u - 9, v + (abierta ? -23 : -13) + k * 4, 18, 1);
-		caja(-16, -33, 32, 4, '#eda766');
+		for (let k = 0; k < 3; k++) ctx.fillRect(u - 7, v + (abierta ? -18 : -10) + k * 3, 13, 1);
+		caja(-12, -26, 23, 3, '#eda766');
 	}
 
 	private vecino(ctx: CanvasRenderingContext2D, q: Vecino, yo: { u: number; v: number }, u0: number, v0: number): void {
@@ -262,13 +262,13 @@ export class Escena {
 		if (!this.atlas) {
 			// Mientras llegan las piezas: una figurita sencilla que ya camina.
 			ctx.fillStyle = TINTA;
-			ctx.fillRect(u - 8, v - 42, 16, 42);
+			ctx.fillRect(u - 6, v - 31, 12, 31);
 			ctx.fillStyle = '#3d74a3';
-			ctx.fillRect(u - 7, v - 26, 14, 16);
+			ctx.fillRect(u - 5, v - 18, 10, 10);
 			ctx.fillStyle = '#f0c49a';
-			ctx.fillRect(u - 6, v - 38, 12, 11);
+			ctx.fillRect(u - 5, v - 27, 10, 8);
 			ctx.fillStyle = '#5a3328';
-			ctx.fillRect(u - 7, v - 41, 14, 5);
+			ctx.fillRect(u - 5, v - 30, 10, 4);
 			return;
 		}
 		this.poner(ctx, `v-${this.pose.andar}-${this.pose.vista}-${this.pose.fotograma}`, u, v);
@@ -276,16 +276,16 @@ export class Escena {
 
 	private sombraPies(ctx: CanvasRenderingContext2D, u: number, v: number): void {
 		ctx.fillStyle = 'rgba(40, 24, 56, 0.34)';
-		for (const [y, w] of [[-3, 10], [-2, 16], [-1, 20], [0, 20], [1, 18], [2, 12]] as const) ctx.fillRect(u - w / 2 + 2, v + y, w, 1);
+		for (const [y, w] of [[-2, 10], [-1, 14], [0, 16], [1, 14], [2, 8]] as const) ctx.fillRect(u - w / 2 + 2, v + y, w, 1);
 	}
 
 	private rombo(ctx: CanvasRenderingContext2D, u: number, v: number, dentro: number, color: string): void {
 		ctx.fillStyle = color;
-		for (let k = dentro; k < 8; k++) {
+		for (let k = dentro; k < 6; k++) {
 			const x = (k - dentro) * 2;
 			for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
-				if (k > 2 && k < 5) continue;
-				ctx.fillRect(u + (sx > 0 ? x : -x - 2), v + (sy > 0 ? 7 - k : k - 8), 2, 1);
+				if (k > 1 && k < 4) continue;
+				ctx.fillRect(u + (sx > 0 ? x : -x - 2), v + (sy > 0 ? 5 - k : k - 6), 2, 1);
 			}
 		}
 	}
@@ -295,7 +295,7 @@ export class Escena {
 		const [x, y] = this.mundo.mapa.ancla(id).tile;
 		const o = vecino ? aIso(vecino.x, vecino.y) : aIso(x + 0.5, y + 0.5);
 		const u = Math.round(o.u) - u0;
-		const v = Math.round(o.v) - v0 - (vecino ? 56 : 22) - (Math.floor(t * 2.4 + x) % 2);
+		const v = Math.round(o.v) - v0 - (vecino ? 43 : 17) - (Math.floor(t * 2.4 + x) % 2);
 		ctx.fillStyle = TINTA;
 		for (const [dy, w] of [[-5, 2], [-4, 4], [-3, 6], [-2, 8], [-1, 10], [0, 10], [1, 8], [2, 6], [3, 4], [4, 2]] as const) ctx.fillRect(u - w / 2, v + dy, w, 1);
 		ctx.fillStyle = '#7ff5e4';
@@ -307,7 +307,7 @@ export class Escena {
 	/** Pétalos de los cerezos y humo de las chimeneas: poquitos píxeles que dan vida. */
 	private aire(ctx: CanvasRenderingContext2D, visibles: Alto[], u0: number, v0: number, dt: number): void {
 		for (const a of visibles) {
-			if (a.c.id === 'cerezo' && Math.random() < dt * 0.9) this.motas.push({ u: a.u + Math.random() * 80 - 40, v: a.v - 55 - Math.random() * 35, vida: 0, dura: 5, tipo: 'petalo', s: Math.random() * 9 });
+			if (a.c.id === 'cerezo' && Math.random() < dt * 0.9) this.motas.push({ u: a.u + Math.random() * 60 - 30, v: a.v - 41 - Math.random() * 26, vida: 0, dura: 5, tipo: 'petalo', s: Math.random() * 9 });
 			if (a.c.id === 'panaderia' && Math.random() < dt * 3) this.motas.push({ u: a.u - S.panaderia[4] + S.panaderia[2] * 0.77, v: a.v - S.panaderia[5] - 2, vida: 0, dura: 3.2, tipo: 'humo', s: Math.random() * 9 });
 		}
 		this.motas = this.motas.filter((m) => (m.vida += dt) < m.dura).slice(-90);
