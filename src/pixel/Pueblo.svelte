@@ -243,7 +243,7 @@
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 	}
-	.pares button {
+	.todo .pares button {
 		padding: 6px 8px;
 		font-size: 14px;
 	}
@@ -269,7 +269,7 @@
 		gap: 12px;
 		width: min(440px, 100%);
 	}
-	nav button {
+	.todo nav button {
 		padding: 0 12px;
 		white-space: nowrap;
 	}
@@ -299,7 +299,7 @@
 		nav {
 			gap: 8px;
 		}
-		nav button {
+		.todo nav button {
 			padding: 0 6px;
 			font-size: 13px;
 		}
