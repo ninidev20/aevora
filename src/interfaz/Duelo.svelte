@@ -52,7 +52,7 @@
 	}
 	.dist {
 		font-size: 13px;
-		color: #7ff5e4;
+		color: var(--vivo, #7ff5e4);
 		white-space: nowrap;
 	}
 	.vidas {
@@ -61,11 +61,11 @@
 		font-size: 14px;
 	}
 	.pips {
-		color: #7ff5e4;
+		color: var(--vivo, #7ff5e4);
 		letter-spacing: 2px;
 	}
 	.pips.rival {
-		color: #e94f37;
+		color: var(--peligro, #e94f37);
 	}
 	.pips i {
 		font-style: normal;
@@ -76,10 +76,10 @@
 		font-size: 14px;
 	}
 	.intencion b {
-		color: #f2c14e;
+		color: var(--acento, #f2c14e);
 	}
 	.anuncio {
-		color: #7ff5e4;
+		color: var(--vivo, #7ff5e4);
 	}
 	.opciones {
 		display: flex;
