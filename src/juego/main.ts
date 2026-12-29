@@ -17,6 +17,7 @@ import { lugaresPublicos } from './lugares';
 import { poblarPlaza } from './plaza';
 import { adornos } from './adornos';
 import { crearSesion } from './sesion';
+import { empezoPartida } from './latido';
 import { almacenDelNavegador } from '../nucleo/guardado';
 
 /** El arco ampliado: el pueblo del molino mide 76 × 76 casillas (escala.ts). */
@@ -189,6 +190,10 @@ function tocado(sx: number, sy: number): Caminante | null {
 	);
 	return i < 0 ? null : lista[i];
 }
+
+// Aquí no hay botón de jugar: la partida empieza con el primer toque o la primera tecla.
+let empezo = false;
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { if (!empezo) empezoPartida(); empezo = true; }, { capture: true, passive: true });
 
 // --- Toque, clic, arrastre y pellizco -------------------------------------------------------
 const punteros = new Map<number, { x: number; y: number; x0: number; y0: number; t0: number }>();
