@@ -12,6 +12,7 @@
 	"scripts": {
 		"dev": "vite",
 		"build": "cf build && bun herramientas/medir.ts",
+		"build:juego": "AEVORA_JUEGO=1 cf build && bun herramientas/medir.ts",
 		"preview": "vite preview",
 		"check": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.json --threshold warning",
 		"test": "bun test",

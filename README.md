@@ -4,6 +4,13 @@ Mundo de fantasía open source de [NiniDev20](https://ninidev20.dev). Vivirá en
 
 > Estado: prototipo del **arco 01** con la **primera sesión jugable**: en el mapa real se puede hornear pan, investigar los golpes y el agua del molino (capítulo I), ensayar el folio I del grimorio y entrenar en el sendero. Todo es opcional y se guarda en el dispositivo. Hay un personaje animado en ocho direcciones (el Viajero, hecho con Kinetra) y una vista de prueba de la base B. Sin cuenta, sin tutorial y sin arte final todavía. Las banderas de esta sesión no marcan como terminadas las misiones oficiales del arco.
 
+## En pausa (2026-12-28)
+
+Ricardo dejó Aevora como «Próximamente». Mientras `EN_PAUSA` sea `true` en `vite.config.ts`, lo que se publica es la página de `pausa/`. El código, las ramas y las partidas guardadas en cada navegador siguen igual.
+
+- **Volver a abrirla:** `EN_PAUSA = false` y fusionar a `main`. Cuando responda en vivo, cambiar su estado en la web (`src/lib/juegos.ts` de `ninidev20.dev`).
+- **Trabajar en el juego mientras tanto:** `bun run dev`, o `bun run build:juego` para construirlo y medirlo.
+
 ## Qué se puede hacer
 
 - Abrir el mapa del arco 01 en vista isométrica continua. El plano de Arais mide 80 × 96 casillas y el juego lo amplía al cargar a 253 × 304 para que el pueblo del molino mida 76 × 76 (antes 24 × 24) y las casas queden a escala de la gente (`src/nucleo/escala.ts`, ADR 0003). El pueblo está montado con el kit del molino de Arais: casas, molino con rueda, panadería, calle, suelos con bordes y aldeanos (`src/nucleo/pueblo.ts`, `src/juego/kit.ts`, `src/juego/suelo.ts`, ADR 0004). Todo va sin cambios de pantalla: el pueblo del molino, los caminos, el mercado, la biblioteca, el faro y la aldea del norte son un solo mundo.
@@ -71,7 +78,7 @@ bun install
 bun run dev      # servidor local en /aevora/
 bun test         # pruebas del núcleo y de las rutas del arco
 bun run check    # tipos (tsc y svelte-check)
-bun run build    # cf build: genera .cloudflare/output y build/aevora/, y mide la primera carga
+bun run build:juego  # el juego: genera .cloudflare/output y build/aevora/, y mide la primera carga
 ```
 
 Las pruebas (`pruebas/`) recorren con el mismo movimiento del juego, a 60 cuadros por segundo, el criterio de aceptación del arco: del inicio al puente, al faro y a la aldea del norte sin misión y sin pisar agua ni muros, y la vuelta por otra ruta (la orilla oeste en lugar del puente del norte). También comprueban que las 54 anclas se alcanzan caminando, que ninguna diagonal corta esquinas, el molino y regreso, y que cambiar de destino a mitad de camino no atraviesa nada. `pruebas/sprite.test.ts` comprueba las vistas, que cada fotograma avanza justo lo que avanza el dibujo, que no se salta fotogramas ni vistas al girar y que al parar queda en reposo mirando hacia donde iba. `pruebas/avatar.test.ts` comprueba las capas y el ancla de la base B, la escala de la plaza, que al voltearse los pies no se mueven, el orden por los pies, la selección por toque, las doce ranuras, la carga en segundo plano con su respaldo y que los seis de la plaza cambian de destino en marcha sin pisar casas. `pruebas/partida.test.ts` porta las pruebas del núcleo de Arais (anclas en el mapa real, molino pacífico, dos hornadas, folio, derrota, victoria, retirada y recuperación) y `pruebas/sesion.test.ts` recorre la sesión con el movimiento real: cambiar de destino no abre el horno a distancia, hornada con recarga, compuerta tras recargar, folio, sendero pendiente al recargar, guardado tras paradas y acciones, casilla guardada inválida, datos desconocidos respaldados y almacenamiento bloqueado o lleno. `pruebas/zona.test.ts` recorre la zona de prueba: plano y alturas, la ruta de (5, 8) a (23, 8) ida y vuelta por la escalera y el puente, el arroyo, rodear la fuente, la puerta, el alcance del claro, tocar con altura y el orden de carga.
