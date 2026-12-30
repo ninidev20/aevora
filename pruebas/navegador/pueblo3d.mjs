@@ -163,6 +163,15 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 		await dentro('mi ficha');
 		await foto(p, `${nombre}-mi-ficha`);
 		await boton('Cerrar');
+		// La piedra juega sus turnos de verdad hasta que conjura.
+		await forzar({ intento: null, seres: { yo: { vida: 60 } } });
+		for (let i = 0; i < 8 && (await vista()).p.intento?.tipo !== 'lluvia' && !(await vista()).fin; i++) {
+			await f.evaluate(() => { const c = window.muestra.combate; c.vista.p.seres[0].vida = 60; c.ordenar({ t: 'terminar' }); });
+			await libre();
+		}
+		prueba('la piedra conjura por su cuenta y lo avisa', (await vista()).p.intento?.tipo === 'lluvia' && /Conjura/.test(await f.textContent('.consejo')));
+		await p.waitForTimeout(500);
+		await foto(p, `${nombre}-conjuro-real`);
 		// Un tajo y una embestida, congelados en el golpe.
 		await forzar({ intento: null });
 		for (const h of ['tajo', 'embestida']) {

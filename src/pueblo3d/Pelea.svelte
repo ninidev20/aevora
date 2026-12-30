@@ -367,7 +367,7 @@
 	.resumen {
 		display: flex;
 		align-items: center;
-		gap: 12px;
+		gap: 9px;
 		font-size: 13px;
 		font-weight: 600;
 	}
@@ -402,6 +402,7 @@
 		font-size: 13px;
 	}
 	.resumen .salir {
+		flex: none;
 		margin-left: auto;
 	}
 	.barra-hab {
