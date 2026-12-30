@@ -226,11 +226,11 @@
 	}
 	.letrero {
 		position: absolute;
-		top: 24%;
+		top: max(84px, 11%);
 		left: 0;
 		right: 0;
 		margin: 0;
-		font: 700 32px/1.1 Georgia, serif;
+		font: 700 30px/1.1 Georgia, serif;
 		text-align: center;
 		color: #ffe9b0;
 		text-shadow: 0 3px 0 #0c1c25, 0 0 10px #0c1c25, 0 0 3px #0c1c25;
@@ -371,6 +371,9 @@
 		font-size: 13px;
 		font-weight: 600;
 	}
+	.pasos {
+		white-space: nowrap;
+	}
 	.pasos i {
 		display: inline-block;
 		width: 11px;
@@ -438,6 +441,9 @@
 	.caja .hab.baculo {
 		border-left-color: #8be8f0;
 	}
+	.caja .hab span {
+		letter-spacing: -0.01em;
+	}
 	.caja .hab.sel {
 		background: #ffda88;
 		color: #302738;
@@ -480,7 +486,7 @@
 		grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.7fr);
 		gap: 6px;
 	}
-	.cosas button {
+	.caja .cosas button {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
@@ -491,7 +497,7 @@
 		font-size: 12.5px;
 		line-height: 1.2;
 	}
-	.cosas button:last-child {
+	.caja .cosas button:last-child {
 		font-size: 14.5px;
 	}
 	.pegar b {
@@ -525,6 +531,7 @@
 		font-size: 15px;
 	}
 	li span {
+		margin-left: 5px;
 		color: #ffd98a;
 		font-weight: 700;
 	}
@@ -534,7 +541,7 @@
 			font-size: 12px;
 		}
 		.caja .hab,
-		.cosas button {
+		.caja .cosas button {
 			font-size: 12px;
 		}
 	}
@@ -543,7 +550,7 @@
 			width: 560px;
 		}
 		.caja .hab,
-		.cosas button {
+		.caja .cosas button {
 			flex-direction: row;
 			gap: 6px;
 			min-height: 42px;

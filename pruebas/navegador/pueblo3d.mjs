@@ -76,10 +76,10 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 	const ser = (v, id) => v.p.seres.find((s) => s.id === id);
 	/** Cambia algo de la pelea para no jugarla entera: solo en la prueba. */
 	const forzar = (q) => f.evaluate((q) => { const c = window.muestra.combate; const p = c.vista.p; for (const [k, v] of Object.entries(q.seres ?? {})) Object.assign(p.seres.find((s) => s.id === k), v); if ('intento' in q) p.intento = q.intento; c.elegir('tajo'); c.elegir(null); }, q);
-	const enCampo = (x, y, alto = 0) => f.evaluate(([x, y, a]) => { const m = window.muestra; const c = m.campo.nivel(x, y) ?? 0; return m.pantallaDe(x + 0.5, y + 0.5, a + c * 0.72); }, [x, y, alto]);
+	const enCampo = (x, y, alto = 0) => f.evaluate(([x, y, a]) => { return window.muestra.pantallaDe(x + 0.5, y + 0.5, a); }, [x, y, alto]);
 	const cerrojo = async (sel) => { await f.click(sel); await p.waitForTimeout(120); };
 	/** Congela el dibujo justo en el golpe y le toma la foto. */
-	const instante = async (n, desde = 0.12) => {
+	const instante = async (n, desde = 0.02) => {
 		await f.evaluate((d) => new Promise((ya) => { const fin = performance.now() + 9000; const ver = () => (window.muestra.escena.pelea.camara.sacude > d || performance.now() > fin ? ((window.muestra.pausa.quieto = true), ya()) : requestAnimationFrame(ver)); ver(); }), desde);
 		await p.waitForTimeout(60);
 		await foto(p, `${nombre}-${n}`);
@@ -97,8 +97,10 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 		await dentro('pelea');
 		await foto(p, `${nombre}-pelea-1`);
 		let v = await vista();
-		const tapado = await f.evaluate(() => { const m = window.muestra; return m.campo.casillas.filter(([x, y]) => { const q = m.pantallaDe(x + 0.5, y + 0.5, (m.campo.nivel(x, y) ?? 0) * 0.72); return document.elementFromPoint(q.x, q.y)?.id !== 'pueblo'; }).map(String); });
+		const tapado = await f.evaluate(() => { const m = window.muestra; return m.campo.casillas.filter(([x, y]) => { const q = m.pantallaDe(x + 0.5, y + 0.5); return document.elementFromPoint(q.x, q.y)?.id !== 'pueblo'; }).map(String); });
 		prueba('casi todo el campo se ve y se puede tocar', tapado.length <= 12, `${tapado.length} tapadas: ${tapado.join(' ')}`);
+		const mal = await f.evaluate(() => { const m = window.muestra; const r = document.querySelector('#pueblo').getBoundingClientRect(); return m.campo.casillas.filter(([x, y]) => { const q = m.pantallaDe(x + 0.5, y + 0.5); const w = m.escena.tocar(((q.x - r.left) / r.width) * 2 - 1, 1 - ((q.y - r.top) / r.height) * 2); return Math.floor(w.x) !== x || Math.floor(w.y) !== y; }).map(String); });
+		prueba('tocar cada casilla, también las altas, da en ella', !mal.length, mal.join(' '));
 		// Moverse.
 		const yo = ser(v, 'yo');
 		const a = [yo.x, yo.y - 1];

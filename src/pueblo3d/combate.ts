@@ -101,7 +101,7 @@ export function crearCombate(o: OpcionesCombate) {
 		const r = v.p.seres.find((s) => s.bando === 1 && s.vida > 0 && alcanza(c, v!.p, yo, h, [s.x, s.y]));
 		if (!r) return null;
 		const q = previa(c, v.p, yo, r, h);
-		const s = o.pantalla(r.x + 0.5, r.y + 0.5, 2.7);
+		const s = o.pantalla(r.x + 0.5, r.y + 0.5, 2.2);
 		return { x: s.x, y: s.y, daño: q.daño, pega: q.pega, aguanta: q.aguanta, altura: q.altura, hab: h.nombre };
 	}
 	function aviso(a: Record<string, unknown>) {

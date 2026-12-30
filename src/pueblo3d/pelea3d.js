@@ -205,7 +205,7 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 	};
 
 	let avisar = () => {};
-	const letrero = (a, texto, clase, mas = 0) => avisar({ x: a.x, y: a.y, h: a.h - 0 + a.alto + mas, texto, clase });
+	const letrero = (a, texto, clase, mas = 0) => avisar({ x: a.x, y: a.y, h: a.h - altoDe(floor(a.x), floor(a.y)) + a.alto * 0.9 + mas, texto, clase });
 
 	/** El impacto: congela, sacude, destella y suelta pedazos. */
 	function* impacto(a, de, { daño, inmune, con }) {
