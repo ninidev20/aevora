@@ -2,7 +2,7 @@
 	"name": "aevora",
 	"version": "0.1.0",
 	"private": true,
-	"description": "Aevora: mundo de fantasía open source de NiniDev20. Prototipo del arco 01: mapa isométrico y un personaje que camina.",
+	"description": "Aevora: mundo de fantasía open source de NiniDev20. Arco 01 · Ribera en 3D isométrico.",
 	"license": "AGPL-3.0-or-later",
 	"type": "module",
 	"packageManager": "bun@1.4.5",
@@ -27,5 +27,8 @@
 		"svelte-check": "^4",
 		"typescript": "^5.9.3",
 		"vite": "^7.3.1"
+	},
+	"dependencies": {
+		"three": "0.188.0"
 	}
 }
