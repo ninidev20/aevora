@@ -8,16 +8,17 @@ import { LUGARES, opciones } from '../nucleo/partida';
 import { agotada } from '../juego/adornos';
 import { crearSesion } from '../juego/sesion';
 import { almacenDelNavegador } from '../nucleo/guardado';
+import { manadaPara, type Pelea } from '../nucleo/pelea';
 import { crearCampo } from './campo';
 import { crearCombate } from './combate';
-import { crearEscena } from './escena.js';
+import { crearEscena, type Figura } from './escena.js';
 import { deMini, Minimapa } from './minimapa';
 import { crearMundo } from './mundo.js';
 import Pueblo from './Pueblo.svelte';
 import { despertar, silenciar } from './sonido';
-import { enClaro, zonaDe } from './claro';
+import { enClaro, enPrado, zonaDe } from './claro';
 import { crearPasos } from './pasos';
-import { altura, ANCLAS, H, TERRAZA, W } from './trazado';
+import { altura, ANCLAS, H, W, type Sitio } from './trazado';
 
 const lienzo = document.querySelector<HTMLCanvasElement>('#pueblo')!;
 const encima = document.querySelector<HTMLElement>('#encima')!;
@@ -69,12 +70,32 @@ const vestir = (v: number) => ((gustos.traje = v), aplicarGustos());
 const callar = () => ((gustos.mudo = !gustos.mudo), aplicarGustos(), despertar(), gustos.mudo);
 const cambiarHora = () => ((gustos.ocaso = !gustos.ocaso), aplicarGustos(), gustos.ocaso);
 
-// --- La pelea del sendero ---------------------------------------------------------------------------
-const campo = crearCampo(mapa);
+// --- Las peleas: la piedra en el sendero y la manada en el campo de flores ----------------------------
+const campos = { arco: crearCampo(mapa, 'arco'), flores: crearCampo(mapa, 'flores') };
 const piedra = escena.vecinos.find((v) => v.id === 'piedra')!;
+/** Por dónde se entra a cada campo. */
+const ENTRADA: Record<Sitio, [number, number]> = { arco: [38, 12], flores: [117, 26] };
+const SALIDA: Record<Sitio, [number, number]> = { arco: ANCLAS.arco_pueblo, flores: [118, 24] };
+/** Dónde espera cada una de la manada. */
+const PUESTOS: [number, number][] = [[116, 30], [118, 30], [117, 32], [115, 32], [119, 32], [114, 30], [118, 33], [116, 33]];
+const COMPANEROS = ['Suri', 'Tavo', 'Ilén', 'Bruna', 'Neo'];
+const libreEn = (c: Pelea['seres'][number]) => (mapa.bloqueada(c.x, c.y) ? casillaLibreCercana(mapa, c.x, c.y) : ([c.x, c.y] as const));
+const figuras = (p: Pelea): Record<string, Figura> =>
+	Object.fromEntries(
+		p.seres.map((s, i) => {
+			if (s.id === 'yo') return [s.id, { figura: escena.viajero.figura, cuerpo: escena.viajero, x: yo.x, y: yo.y, h: altura(yo.x, yo.y) }];
+			if (s.bando === 0) {
+				// Los demás personajes llegan detrás de ti, cada uno con otro traje.
+				const cuerpo = escena.companero(i, (gustos.traje + i) % 3);
+				const [x, y] = [yo.x + (i % 2 ? -0.8 : 0.8), yo.y - 0.9 * Math.ceil(i / 2)];
+				return [s.id, { figura: cuerpo.figura, cuerpo, x, y, h: altura(x, y) }];
+			}
+			const v = escena.criaturaDe(s.id);
+			return [s.id, { figura: v.figura, x: v.x, y: v.y, h: altura(v.x, v.y) }];
+		})
+	);
 const combate = crearCombate({
-	campo,
-	escena: escena.pelea,
+	escena: Object.create(escena.pelea, { abrir: { value: (c: unknown, p: Pelea, aviso: (a: Record<string, unknown>) => void) => escena.pelea.abrir(c, p, aviso, figuras(p)) } }),
 	almacen,
 	pantalla: (x, y, alto) => pantallaDe(x, y, alto),
 	sobre: (id) => {
@@ -82,44 +103,59 @@ const combate = crearCombate({
 		return a ? pantallaDe(a.x, a.y, a.h - altura(a.x, a.y) + a.alto + 0.35) : null;
 	},
 	alComer: () => sesion.anotar((p) => void p.pan--),
-	alGanar: () =>
+	alGanar: (c) => {
+		if (c.sitio !== 'arco') return;
 		sesion.anotar((p) => {
 			p.victorias++;
 			if (!p.diario.includes('duelo')) p.diario.push('duelo');
-		}),
-	alCerrar: (a, b) => {
+		});
+	},
+	alCerrar: (p) => {
 		// Quien quedó sobre una peña baja a la casilla libre más cercana.
-		const libre = (c: readonly [number, number]) => (mapa.bloqueada(c[0], c[1]) ? casillaLibreCercana(mapa, c[0], c[1]) ?? ANCLAS.arco_pueblo : c);
-		const [p, q] = [libre(a), libre(b)];
+		for (const s of p.seres) {
+			const [x, y] = libreEn(s) ?? SALIDA[enPelea.sitio];
+			const v = s.id === 'yo' ? yo : s.bando === 1 ? escena.criaturaDe(s.id) : null;
+			if (v) [v.x, v.y] = [x + 0.5, y + 0.5];
+			if (v && v !== yo) (v as { espera: number }).espera = 4;
+		}
 		yo.detener();
-		[yo.x, yo.y] = [p[0] + 0.5, p[1] + 0.5];
-		[piedra.x, piedra.y] = [q[0] + 0.5, q[1] + 0.5];
-		piedra.espera = 5;
 		ajustar();
 	}
 });
-/** Empieza donde cada quien está: nadie salta de un lado a otro. */
+/** Empieza donde cada quien está y camina a su puesto: nadie salta de un lado a otro. */
 let entrando = false;
-function pelear() {
+const enPelea: { sitio: Sitio; personas: number } = { sitio: 'arco', personas: 1 };
+function pelear(sitio: Sitio = enPelea.sitio, personas = sitio === enPelea.sitio ? enPelea.personas : 1) {
 	if (combate.vista || entrando) return;
 	despertar();
+	Object.assign(enPelea, { sitio, personas });
 	if (sesion.estado.cerca) sesion.mostrarCerca(false);
 	paneo.x = paneo.y = 0;
 	AJUSTES.velocidadMax = 4.4;
 	entrando = true;
-	yo.irA([38, 12]);
+	yo.irA(ENTRADA[sitio]);
 }
 function entrar() {
 	entrando = false;
+	const { sitio, personas } = enPelea;
+	const campo = campos[sitio];
 	const c = yo.casilla;
 	if (campo.nivel(...c) === null) return;
-	let r: [number, number] = [Math.floor(piedra.x), Math.floor(piedra.y)];
-	const lejos = (q: readonly [number, number]) => Math.hypot(q[0] - r[0], q[1] - r[1]);
-	if (campo.nivel(...r) !== 0 || Math.hypot(r[0] - c[0], r[1] - c[1]) < 3) r = [...campo.casillas].filter((q) => campo.nivel(...q) === 0 && Math.hypot(q[0] - c[0], q[1] - c[1]) >= 3).sort((m, n) => lejos(m) - lejos(n))[0] as [number, number];
+	const libres = campo.casillas.filter((q) => campo.nivel(...q) === 0);
+	const tomadas = new Set<string>();
+	/** La casilla libre más cercana a un punto, sin repetir, y a `lejos` de quien entra. */
+	const tomar = (q: readonly [number, number], lejos = 0) => {
+		const d = (m: readonly [number, number]) => Math.hypot(m[0] - q[0], m[1] - q[1]);
+		const m = libres.filter((k) => !tomadas.has(String(k)) && Math.hypot(k[0] - c[0], k[1] - c[1]) >= lejos).sort((a, b) => d(a) - d(b))[0];
+		tomadas.add(String(m));
+		return m as [number, number];
+	};
+	const grupo = Array.from({ length: personas }, (_, i) => ({ id: i ? `yo-${i + 1}` : 'yo', nombre: i ? COMPANEROS[i - 1] : 'Tú', en: tomar(i ? [c[0] + (i % 2 ? -2 : 2) * Math.ceil(i / 2), c[1]] : c) }));
+	const rivales = sitio === 'arco' ? [{ clase: 'piedra' as const, en: tomar([Math.floor(piedra.x), Math.floor(piedra.y)], 3) }] : manadaPara(personas).map((clase, i) => ({ clase, en: tomar(PUESTOS[i], 3) }));
 	const { pan, victorias } = sesion.estado.partida;
 	yo.detener();
 	yo.rapidez = 0;
-	combate.abrir({ yo: c, piedra: r, pan, victorias });
+	combate.abrir({ campo, grupo, rivales, pan, victorias });
 	ajustar();
 }
 
@@ -173,10 +209,11 @@ function objetivo() {
 	if (combate.vista) {
 		// Entre el centro del campo y donde está la acción, por encima de los botones.
 		const { foco } = escena.pelea.camara;
+		const { centro, suelo } = campos[enPelea.sitio];
 		const abajo = encima.querySelector<HTMLElement>('.mando')?.offsetHeight ?? 0;
 		const k = Math.max(0, Math.min(0.5, (abajo - 76) / innerHeight)) * tope * FONDO;
-		const [x, y] = foco ? [38.5 + (foco[0] - 38.5) * 0.8, 9 + (foco[1] - 9) * 0.8] : [38.5, 9];
-		return { x: x + paneo.x + S * k, y: y + paneo.y + C * k, h: TERRAZA + 0.9 };
+		const [x, y] = foco ? [centro[0] + (foco[0] - centro[0]) * 0.8, centro[1] + (foco[1] - centro[1]) * 0.8] : centro;
+		return { x: x + paneo.x + S * k, y: y + paneo.y + C * k, h: suelo + 0.9 };
 	}
 	// Con una tarjeta abierta, quien juega queda en el centro de lo que se ve libre.
 	const tarjeta = encima.querySelector<HTMLElement>('.abajo')?.offsetHeight ?? 0;
@@ -252,11 +289,16 @@ const soltar = (ev: PointerEvent) => {
 	if (!p || arrastro || ev.type === 'pointercancel') return;
 	const { nx, ny } = deToque(ev.clientX, ev.clientY);
 	if (combate.vista) {
-		const q = escena.enPantalla(piedra.x, piedra.y, 0.9);
-		const enPiedra = Math.abs(q.x - nx) * mitad < 0.95 && Math.abs(q.y - ny) * tope < 1.05;
+		// Tocar el cuerpo de alguien vale por su casilla; si hay dos encimados, el de más cerca del dedo.
+		const cuerpo = combate.vista.p.seres
+			.filter((s) => s.bando === 1 && s.vida > 0)
+			.map((s) => ({ s, q: escena.enPantalla(s.x + 0.5, s.y + 0.5, escena.pelea.actores[s.id].alto * 0.5) }))
+			.map(({ s, q }) => ({ s, dx: Math.abs(q.x - nx) * mitad, dy: Math.abs(q.y - ny) * tope, alto: escena.pelea.actores[s.id].alto }))
+			.filter((q) => q.dx < q.alto * 0.42 && q.dy < q.alto * 0.52)
+			.sort((a, b) => a.dx + a.dy - b.dx - b.dy)[0]?.s;
 		const w = escena.tocar(nx, ny);
-		const [x, y] = enPiedra ? [piedra.x, piedra.y] : [w.x, w.y];
-		if (combate.tocar(Math.floor(x), Math.floor(y))) dispatchEvent(new CustomEvent('ficha', { detail: 'piedra' }));
+		const [x, y] = cuerpo ? [cuerpo.x, cuerpo.y] : [Math.floor(w.x), Math.floor(w.y)];
+		if (combate.tocar(x, y)) dispatchEvent(new CustomEvent('ficha', { detail: combate.vista?.p.seres.find((s) => s.bando === 1 && s.x === x && s.y === y)?.id ?? 'piedra' }));
 		return;
 	}
 	if (pasos.vista.turno) {
@@ -270,6 +312,7 @@ const soltar = (ev: PointerEvent) => {
 		if (Math.abs(q.x - nx) * mitad < 0.95 && Math.abs(q.y - ny) * tope < 1.15) {
 			if (v.id === 'nela' || v.id === 'galo') return caminarA(ANCLAS[v.id]);
 			if (v.id === 'piedra') return caminarA(ANCLAS.arco_pueblo);
+			if (/^(tortuga|polilla)/.test(v.id)) return caminarA(ENTRADA.flores);
 			break;
 		}
 	}
@@ -314,7 +357,8 @@ function teclaDePelea(ev: KeyboardEvent) {
 	else if (ev.code === 'KeyQ') combate.ordenar({ t: 'cubrirse' });
 	else if (ev.code === 'KeyE') combate.ordenar({ t: 'pan' });
 	else if (ev.code === 'KeyR') combate.ordenar({ t: 'pocion' });
-	else if (ev.code === 'KeyF') dispatchEvent(new CustomEvent('ficha', { detail: 'piedra' }));
+	else if (ev.code === 'KeyF') dispatchEvent(new CustomEvent('ficha', { detail: v.blanco ?? combate.cercano() }));
+	else if (ev.code === 'Tab' && v.previas.length > 1) combate.apuntarA();
 	else if (ev.code === 'Space') v.hab ? combate.elegir(v.hab) : v.girando ? combate.quedar(null) : combate.girar();
 	else return false;
 	ev.preventDefault();
@@ -394,7 +438,7 @@ function cuadro(ahora: number) {
 	});
 	escena.cuadro(reducido.matches ? Math.min(dt, 0.004) : dt, yo, p, senales);
 	const zona = zonaDe(yo.x);
-	pasos.cuadro(zona, enClaro(...yo.casilla) && yo.estado === 'reposo');
+	pasos.cuadro(zona, enClaro(...yo.casilla) && yo.estado === 'reposo', enPrado(...yo.casilla) && yo.estado === 'reposo' && !entrando);
 	mini.dibujar(zona, yo, vista, { w: mitad, h: tope }, senales, t);
 	sesion.cuadro(yo, !combate.vista);
 	medidas.cuadros++;
@@ -428,7 +472,10 @@ mount(Pueblo, { target: encima, props: { sesion, zoom, mini, irEnMini, vestir, c
 	pausa,
 	pasos,
 	combate,
-	campo,
+	campos,
+	get campo() {
+		return campos[enPelea.sitio];
+	},
 	pelear,
 	caminarA
 };

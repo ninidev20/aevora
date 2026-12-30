@@ -71,11 +71,11 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 	};
 
 	/** La pelea del sendero, de verdad: tocar para moverse, apuntar, pegar, aguantar, ganar, perder y salir. */
-	const vista = () => f.evaluate(() => { const v = window.muestra.combate.vista; return v && { fin: v.fin, ocupada: v.ocupada, hab: v.hab, segundos: v.segundos, p: v.p, previa: v.previa, practica: window.muestra.combate.practica }; });
-	const libre = () => f.waitForFunction(() => { const v = window.muestra.combate.vista; return v && !v.ocupada && (v.fin || v.p.de === 'yo'); }, null, { polling: 100 });
+	const vista = () => f.evaluate(() => { const v = window.muestra.combate.vista; return v && { fin: v.fin, ocupada: v.ocupada, hab: v.hab, segundos: v.segundos, p: v.p, intento: v.p.seres.find((s) => s.id === 'piedra')?.intento ?? null, previa: v.previas.find((q) => q.id === v.blanco) ?? null, previas: v.previas, blanco: v.blanco, juega: v.juega, practica: window.muestra.combate.practica }; });
+	const libre = () => f.waitForFunction(() => { const v = window.muestra.combate.vista; return v && !v.ocupada; }, null, { polling: 100 });
 	const ser = (v, id) => v.p.seres.find((s) => s.id === id);
 	/** Cambia algo de la pelea para no jugarla entera: solo en la prueba. */
-	const forzar = (q) => f.evaluate((q) => { const c = window.muestra.combate; const p = c.vista.p; for (const [k, v] of Object.entries(q.seres ?? {})) Object.assign(p.seres.find((s) => s.id === k), v); if ('intento' in q) p.intento = q.intento; c.elegir('tajo'); c.elegir(null); }, q);
+	const forzar = (q) => f.evaluate((q) => { const c = window.muestra.combate; const p = c.vista.p; for (const [k, v] of Object.entries(q.seres ?? {})) Object.assign(p.seres.find((s) => s.id === k), v); if ('intento' in q) p.seres.find((s) => s.id === 'piedra').intento = q.intento; c.elegir('tajo'); c.elegir(null); }, q);
 	const enCampo = (x, y, alto = 0) => f.evaluate(([x, y, a]) => { return window.muestra.pantallaDe(x + 0.5, y + 0.5, a); }, [x, y, alto]);
 	const cerrojo = async (sel) => { await f.click(sel); await p.waitForTimeout(120); };
 	/** Congela el dibujo justo en el golpe y le toma la foto. */
@@ -185,11 +185,11 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 		await boton('Cerrar');
 		// La piedra juega sus turnos de verdad hasta que conjura.
 		await forzar({ intento: null, seres: { yo: { vida: 60 } } });
-		for (let i = 0; i < 8 && (await vista()).p.intento?.tipo !== 'lluvia' && !(await vista()).fin; i++) {
+		for (let i = 0; i < 8 && (await vista()).intento?.tipo !== 'lluvia' && !(await vista()).fin; i++) {
 			await f.evaluate(() => { const c = window.muestra.combate; c.vista.p.seres[0].vida = 60; c.ordenar({ t: 'terminar' }); });
 			await libre();
 		}
-		prueba('la piedra conjura por su cuenta y lo avisa', (await vista()).p.intento?.tipo === 'lluvia' && /Conjura/.test(await f.textContent('.consejo')));
+		prueba('la piedra conjura por su cuenta y lo avisa', (await vista()).intento?.tipo === 'lluvia' && /Conjura/.test(await f.textContent('.consejo')));
 		await p.waitForTimeout(500);
 		await foto(p, `${nombre}-conjuro-real`);
 		// Un tajo y una embestida, congelados en el golpe.
@@ -202,7 +202,7 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 		}
 		// Por la espalda: la previa lo dice y el golpe lo cobra.
 		await forzar({ intento: null });
-		const porAtras = await f.evaluate(() => { const c = window.muestra.combate; const q = c.vista.p; const [a, r] = q.seres; q.accion = true; a.mana = 12; r.estados = []; r.mira = [r.x - a.x, r.y - a.y].map((n) => Math.sign(n)); if (r.mira[0]) r.mira[1] = 0; const h = c.vista.orden.find((id) => { c.elegir(null); c.elegir(id); return c.vista.previa; }); return h && { ...c.vista.previa, vida: r.vida }; });
+		const porAtras = await f.evaluate(() => { const c = window.muestra.combate; const q = c.vista.p; const [a, r] = q.seres; q.accion = true; a.mana = 12; r.estados = []; r.mira = [r.x - a.x, r.y - a.y].map((n) => Math.sign(n)); if (r.mira[0]) r.mira[1] = 0; const h = c.vista.orden.find((id) => { c.elegir(null); c.elegir(id); return c.vista.blanco; }); return h && { ...c.vista.previas[0], vida: r.vida }; });
 		prueba('la previa enseña la espalda en porcentaje', !!porAtras && porAtras.flanco === 'espalda' && /espalda \+30 %/.test(await f.textContent('.previa')), JSON.stringify(porAtras));
 		await p.waitForTimeout(400);
 		await foto(p, `${nombre}-espalda-previa`);
@@ -240,6 +240,114 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 		prueba('retirarse no quita nada y deja caminar', await f.evaluate((q) => { const m = window.muestra; const c = m.yo.casilla; const g = JSON.parse(localStorage.getItem('3d.aevora.practica')); return !m.mapa.bloqueada(...c) && g.ataque === q.ataque && g.aguante === q.aguante; }, pr), JSON.stringify(pr));
 		await p.waitForTimeout(600);
 		await foto(p, `${nombre}-sendero`);
+	}
+
+	/** Que se lean todas las barras: ninguna encima de otra, ninguna fuera de la pantalla. */
+	const barras = async (que) => {
+		const q = await f.evaluate(() => {
+			const l = [...document.querySelectorAll('.encima:not(.fuera)')].map((e) => ({ id: e.dataset.id, r: e.getBoundingClientRect() }));
+			const malas = [];
+			for (const [i, a] of l.entries()) {
+				if (a.r.left < 0 || a.r.right > innerWidth || a.r.top < 0) malas.push(`${a.id} se sale`);
+				for (const b of l.slice(i + 1)) if (a.r.left < b.r.right && b.r.left < a.r.right && a.r.top < b.r.bottom && b.r.top < a.r.bottom) malas.push(`${a.id} con ${b.id}`);
+			}
+			return { n: l.length, malas };
+		});
+		prueba(`las ${q.n} barras se leen sin encimarse (${que})`, q.n > 0 && !q.malas.length, q.malas.join(', '));
+	};
+	/** La manada del campo de flores: primero solo, después con tres personajes. */
+	async function probarManada() {
+		await saltar(118, 22);
+		await p.waitForTimeout(300);
+		await f.evaluate(() => window.muestra.caminarA([118, 27]));
+		await quieto();
+		await p.waitForTimeout(1200);
+		prueba('en el campo de flores sale la manada', (await f.textContent('#prado')) === 'La manada de las flores' && (await f.evaluate(() => window.muestra.vecinos.filter((v) => /tortuga|polilla/.test(v.id)).length)) === 3);
+		await dentro('manada');
+		await foto(p, `${nombre}-manada-paseo`);
+		await boton('Tortuga');
+		await dentro('ficha de la tortuga');
+		await foto(p, `${nombre}-ficha-tortuga`);
+		await boton('Cerrar');
+		await boton('Pelear');
+		await libre();
+		await p.waitForTimeout(500);
+		await dentro('pelea con la manada');
+		await foto(p, `${nombre}-manada-1`);
+		let v = await vista();
+		prueba('entras solo contra tres, con el orden de turnos a la vista', v.p.seres.length === 4 && (await f.locator('.turnos li').count()) === 4);
+		await barras('al empezar');
+		const tapado = await f.evaluate(() => { const m = window.muestra; return m.campo.casillas.filter(([x, y]) => { const q = m.pantallaDe(x + 0.5, y + 0.5); return document.elementFromPoint(q.x, q.y)?.id !== 'pueblo'; }).map(String); });
+		prueba('casi todo el prado se ve y se puede tocar', tapado.length <= 12, `${tapado.length} tapadas: ${tapado.join(' ')}`);
+		// Las pongo a tiro: una pegada, otra a dos casillas y la polilla detrás de la segunda.
+		await f.evaluate(() => { const c = window.muestra.combate; const s = Object.fromEntries(c.vista.p.seres.map((q) => [q.id, q])); Object.assign(s.yo, { x: 117, y: 28, mana: 12 }); Object.assign(s['tortuga-1'], { x: 117, y: 30, mira: [0, -1] }); Object.assign(s['tortuga-2'], { x: 119, y: 28, mira: [1, 0] }); Object.assign(s['polilla-1'], { x: 117, y: 32, mira: [0, 1] }); const a = window.muestra.escena.pelea.actores; for (const q of Object.values(s)) Object.assign(a[q.id], { x: q.x + 0.5, y: q.y + 0.5 }); c.elegir('tajo'); c.elegir(null); });
+		await f.evaluate(() => window.muestra.combate.elegir('flecha'));
+		await p.waitForTimeout(500);
+		v = await vista();
+		prueba('la flecha alcanza a dos y un cuerpo tapa a la tercera', v.previas.map((q) => q.id).sort().join() === 'tortuga-1,tortuga-2', JSON.stringify(v.previas.map((q) => [q.id, q.daño])));
+		prueba('de primero apunta a la que más le duele', v.blanco === 'tortuga-2' && v.previa.flanco === 'espalda', v.blanco);
+		await foto(p, `${nombre}-manada-blancos`);
+		await barras('apuntando');
+		if (movil) {
+			const q = await enCampo(117, 30, 0.7);
+			await tocar(q.x, q.y);
+		} else await p.keyboard.press('Tab');
+		await p.waitForTimeout(250);
+		prueba('se puede cambiar de blanco', (await vista()).blanco === 'tortuga-1', (await vista()).blanco);
+		const vida = ser(v, 'tortuga-1').vida;
+		if (movil) await cerrojo('.pegar');
+		else await p.keyboard.press('Space');
+		await instante('manada-golpe');
+		await libre();
+		prueba('le pega a la que escogiste', ser(await vista(), 'tortuga-1').vida < vida && ser(await vista(), 'tortuga-2').vida === ser(v, 'tortuga-2').vida);
+		await cerrojo('button:has-text("Terminar turno")');
+		await cerrojo('button:has-text("A la más cercana")');
+		const t0 = Date.now();
+		await f.waitForFunction(() => /polilla/.test(window.muestra.combate.vista?.juega ?? ''), null, { polling: 30 }).catch(() => {});
+		await p.waitForTimeout(350);
+		await foto(p, `${nombre}-manada-polen`);
+		await libre();
+		v = await vista();
+		prueba('las tres juegan seguidas y vuelve tu turno', v.p.turno === 2 && v.p.de === 'yo' && ser(v, 'yo').vida < 60, `${Date.now() - t0} ms, vida ${ser(v, 'yo').vida}`);
+		prueba('el polen quita un paso', v.p.pasos === 3 && /polen/i.test(await f.textContent('.consejo')), String(v.p.pasos));
+		await barras('después de su turno');
+		await foto(p, `${nombre}-manada-2`);
+		await boton('Retirarse');
+		await f.waitForFunction(() => !window.muestra.combate.vista);
+		await p.waitForTimeout(500);
+		// El adelanto del escuadrón.
+		await f.evaluate(() => { const m = window.muestra; m.yo.x = 118.5; m.yo.y = 27.5; });
+		await p.waitForTimeout(500);
+		await boton('Tú y 2 más');
+		prueba('avisa que es un adelanto del escuadrón', /Adelanto del escuadrón/.test(await f.textContent('.nota')));
+		await dentro('escoger cuántos');
+		await foto(p, `${nombre}-escuadron-escoger`);
+		await boton('Pelear');
+		await libre();
+		await p.waitForTimeout(500);
+		v = await vista();
+		prueba('entran tres contra cinco', v.p.seres.filter((q) => !q.bando).length === 3 && v.p.seres.filter((q) => q.bando).length === 5);
+		await dentro('escuadrón');
+		await barras('tres contra cinco');
+		await foto(p, `${nombre}-escuadron-1`);
+		await f.evaluate(() => window.muestra.combate.quedar(null));
+		await p.waitForTimeout(1500);
+		await foto(p, `${nombre}-escuadron-rival`);
+		await libre();
+		v = await vista();
+		prueba('después le toca a tu segundo personaje', v.p.de === 'yo-2' && v.p.pasos >= 3 && /Suri/.test(await f.textContent('.quien')), v.p.de);
+		await barras('turno del segundo');
+		await foto(p, `${nombre}-escuadron-2`);
+		await f.evaluate(() => { const c = window.muestra.combate; const q = c.vista.p.seres; const yo = q.find((s) => s.id === 'yo-2'); q.filter((s) => s.bando).forEach((s, i) => (s.vida = i ? 0 : 1)); const r = q.find((s) => s.bando && s.vida); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (window.muestra.campo.nivel(r.x + dx, r.y + dy) !== null && !q.some((s) => s !== yo && s.vida > 0 && s.x === r.x + dx && s.y === r.y + dy)) { yo.x = r.x + dx; yo.y = r.y + dy; break; } c.ordenar({ t: 'usar', hab: 'tajo', en: [r.x, r.y] }); });
+		await instante('manada-ultimo');
+		await libre();
+		prueba('al caer la última se gana', (await vista()).fin === 'gana' && /manada se fue/.test(await f.textContent('#fin')));
+		await dentro('ganar a la manada');
+		await foto(p, `${nombre}-manada-gana`);
+		await boton('Volver');
+		await p.waitForTimeout(600);
+		prueba('al volver caminas y la manada pasea otra vez', await f.evaluate(() => { const m = window.muestra; return !m.combate.vista && !m.mapa.bloqueada(...m.yo.casilla) && m.vecinos.filter((v) => /tortuga|polilla/.test(v.id) && v.figura.visible).length === 3; }));
+		await foto(p, `${nombre}-manada-despues`);
 	}
 
 	/** De la fuente al claro: se cruza el arco de glicinas caminando, y se practican los pasos. */
@@ -374,6 +482,7 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 			await foto(p, `${nombre}-${n}`);
 		}
 		await probarClaro();
+		await probarManada();
 		await f.click('[aria-label="Pasar al ocaso"]');
 		await saltar(36, 40);
 		await p.waitForTimeout(1200);
@@ -389,6 +498,7 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 	if (nombre === '320') {
 		await probarPelea();
 		await probarClaro();
+		await probarManada();
 		await f.click('nav button:has-text("Ir a")');
 		await boton('Más lugares');
 		await dentro('más lugares');

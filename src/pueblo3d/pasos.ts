@@ -9,6 +9,8 @@ export interface VistaPasos {
 	zona: Zona;
 	/** ¿Se puede empezar a practicar aquí? */
 	cerca: boolean;
+	/** ¿Se está en el prado de la manada? */
+	manada: boolean;
 	/** 0 = no se está practicando. */
 	turno: number;
 	pasos: number;
@@ -30,7 +32,7 @@ export function alcancePasos(bloqueada: (x: number, y: number) => boolean, desde
 	return vistas;
 }
 export function crearPasos(o: { bloqueada: (x: number, y: number) => boolean; yo: () => Casilla; quieto: () => boolean; mover: (c: Casilla) => void; marcar: (l: Casilla[]) => void }) {
-	let v: VistaPasos = { zona: 'pueblo', cerca: false, turno: 0, pasos: PASOS };
+	let v: VistaPasos = { zona: 'pueblo', cerca: false, manada: false, turno: 0, pasos: PASOS };
 	const oyentes = new Set<(v: VistaPasos) => void>();
 	let pintado = '';
 	const cambiar = (q: Partial<VistaPasos>) => {
@@ -69,8 +71,8 @@ export function crearPasos(o: { bloqueada: (x: number, y: number) => boolean; yo
 			cambiar({ pasos: v.pasos - c.costo });
 		},
 		/** Cada cuadro: dónde se está y qué casillas se marcan. */
-		cuadro(zona: Zona, cerca: boolean) {
-			cambiar({ zona, cerca });
+		cuadro(zona: Zona, cerca: boolean, manada = false) {
+			cambiar({ zona, cerca, manada });
 			const clave = v.turno && o.quieto() ? `${v.pasos} ${o.yo()}` : '';
 			if (clave === pintado) return;
 			pintado = clave;

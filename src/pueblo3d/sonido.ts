@@ -130,6 +130,14 @@ const SONIDOS: Record<string, () => void> = {
 	turno: () => [392, 587].forEach((f, i) => tono('triangle', f, f, 0.16, 0.2, i * 0.09)),
 	rival: () => [262, 208].forEach((f, i) => tono('triangle', f, f, 0.2, 0.22, i * 0.1)),
 	reloj: () => tono('square', 1050, 1000, 0.03, 0.07),
+	polen: () => {
+		ruido('bandpass', 1800, 5200, 0.24, 0.35, 0, 0.7);
+		campana(1175, 0.07, 0.03, 0.4);
+	},
+	cae: () => {
+		tono('triangle', 420, 120, 0.24, 0.35);
+		ruido('highpass', 2400, 5000, 0.18, 0.22, 0.12);
+	},
 	furia: () => {
 		tono('sawtooth', 70, 150, 0.6, 0.3);
 		ruido('lowpass', 300, 1500, 0.6, 0.6);

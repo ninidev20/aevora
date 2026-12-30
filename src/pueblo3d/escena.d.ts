@@ -3,11 +3,16 @@ import type { Partida } from '../nucleo/partida';
 import type { Caminante } from '../nucleo/movimiento';
 
 interface Lugar { x: number; y: number; alto: number }
+interface Vecino { id: string; x: number; y: number; espera: number; figura: unknown }
+/** Con qué cuerpo sale alguien a pelear y desde dónde llega. */
+export interface Figura { figura: unknown; cuerpo?: unknown; x: number; y: number; h: number }
 export interface EscenaPueblo {
-	vecinos: { id: string; x: number; y: number; espera: number }[];
+	vecinos: Vecino[];
+	criaturaDe(id: string): Vecino;
+	companero(i: number, traje: number): { figura: unknown };
 	marcarPasos(l: (readonly [number, number])[]): void;
 	pelea: {
-		abrir(c: unknown, p: unknown, aviso: (a: Record<string, unknown>) => void): void;
+		abrir(c: unknown, p: unknown, aviso: (a: Record<string, unknown>) => void, figuras: Record<string, Figura>): void;
 		cerrar(): void;
 		marcar(m: Record<string, unknown[]>): void;
 		marcarDedo(ruta: unknown[], dedo: unknown[]): void;
@@ -18,9 +23,9 @@ export interface EscenaPueblo {
 		gastar(si: boolean): void;
 		contando: boolean;
 		camara: { foco: [number, number] | null };
-		actores: Record<string, { x: number; y: number; h: number; alto: number }>;
+		actores: Record<string, { x: number; y: number; h: number; alto: number; ido: boolean }>;
 	};
-	viajero: { vestir(v: number): void };
+	viajero: { figura: unknown; vestir(v: number): void };
 	medir(ancho: number, alto: number, mitad: number): void;
 	iluminar(ocaso: boolean): void;
 	mirar(x: number, y: number, alto: number): void;

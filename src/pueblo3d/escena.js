@@ -2,7 +2,7 @@
 // bandas, contorno fino, día y ocaso). El lienzo tiene un punto por píxel del arte y el CSS lo agranda
 // por un número entero, así que todos los píxeles miden lo mismo y se pinta lo mínimo.
 import * as T from 'three';
-import { crearVecinos, Viajero } from './gente.js';
+import { crearVecinos, HAY_MANADA, PASEAN, Vecino, Viajero } from './gente.js';
 import { K, LUZ, malla, molino, seMece } from './piezas.js';
 import { MOLINO, RUEDA } from './mundo.js';
 import { altura, HONDO, TERRAZA } from './trazado.ts';
@@ -162,7 +162,7 @@ transformed.z += transformed.y * .011 * cos(reloj * 1.3 + fase);
 	const vecinos = crearVecinos(piel);
 	escena.add(viajero.figura, ...vecinos.map((v) => v.figura));
 	const sombraGeo = new T.CircleGeometry(1, 16);
-	const sombras = new T.InstancedMesh(sombraGeo, new T.MeshBasicMaterial({ color: 0x342737, transparent: true, opacity: 0.38, depthWrite: false }), vecinos.length + 1);
+	const sombras = new T.InstancedMesh(sombraGeo, new T.MeshBasicMaterial({ color: 0x342737, transparent: true, opacity: 0.38, depthWrite: false }), vecinos.length + HAY_MANADA + 12);
 	sombras.frustumCulled = false;
 	escena.add(sombras);
 	const temp = new T.Object3D();
@@ -173,7 +173,29 @@ transformed.z += transformed.y * .011 * cos(reloj * 1.3 + fase);
 		temp.updateMatrix();
 		sombras.setMatrixAt(i, temp.matrix);
 	};
-	const piedra = vecinos.find((v) => v.id === 'piedra');
+	/** Alguien de la manada, armado la primera vez que hace falta. */
+	function criaturaDe(id) {
+		let v = vecinos.find((q) => q.id === id);
+		if (!v) {
+			v = new Vecino(id, piel);
+			v.soloPelea = !PASEAN.includes(id);
+			escena.add(v.figura);
+			vecinos.push(v);
+		}
+		return v;
+	}
+	/** Otros personajes de quien juega, para entrar en escuadrón. */
+	const companeros = [];
+	function companero(i, traje) {
+		const k = `${i} ${traje}`;
+		let q = companeros.find((c) => c.k === k);
+		if (!q) {
+			q = { k, cuerpo: new Viajero(piel, [traje]) };
+			companeros.push(q);
+			escena.add(q.cuerpo.figura);
+		}
+		return q.cuerpo;
+	}
 
 	// --- Señales ----------------------------------------------------------------------------------------
 	const senales = new T.InstancedMesh(new T.OctahedronGeometry(0.5), new T.MeshLambertMaterial({ color: 0x7ff5e4, emissive: 0x2f9c93, flatShading: true }), 12);
@@ -188,7 +210,7 @@ transformed.z += transformed.y * .011 * cos(reloj * 1.3 + fase);
 	casillas.frustumCulled = false;
 	casillas.renderOrder = 3;
 	escena.add(casillas);
-	const pelea = crearPelea3d(escena, { material: plano, destello, viajero, piedra, DERECHA, ARRIBA });
+	const pelea = crearPelea3d(escena, { material: plano, destello });
 
 	// --- Acabado C · Suave ---------------------------------------------------------------------------------
 	const destino = new T.WebGLRenderTarget(1, 1, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(1, 1) });
@@ -372,6 +394,8 @@ void main(){
 	let t = 0;
 	return {
 		vecinos,
+		criaturaDe,
+		companero,
 		viajero,
 		pelea,
 		medir,
@@ -428,6 +452,11 @@ void main(){
 		},
 		cuadro(dt, yo, partida, lugares) {
 			t += dt;
+			// Con el paisaje listo llega la manada del campo de flores, de una en una.
+			if (mallas.size && !pendientes.length) {
+				const id = PASEAN.find((q) => !vecinos.some((v) => v.id === q));
+				if (id) criaturaDe(id);
+			}
 			reloj.value = t;
 			const abierta = partida.diario.includes('molino');
 			agua.visible = abierta;
@@ -436,14 +465,25 @@ void main(){
 				rueda.rotation.x += dt * 0.9;
 				aspas.rotation.z -= dt * 0.62;
 			} else aspas.rotation.z = 0.41 + 0.03 * Math.sin(t * 0.7);
+			const enPelea = pelea.activa ? pelea.actores : {};
 			if (pelea.activa) {
 				pelea.actualizar(dt, t);
-				[yo.x, yo.y] = [pelea.actores.yo.x, pelea.actores.yo.y];
-				[piedra.x, piedra.y] = [pelea.actores.piedra.x, pelea.actores.piedra.y];
+				[yo.x, yo.y] = [enPelea.yo.x, enPelea.yo.y];
+				for (const v of vecinos) if (enPelea[v.id]) [v.x, v.y] = [enPelea[v.id].x, enPelea[v.id].y];
 			} else viajero.actualizar(dt, yo, t);
-			for (const v of vecinos) if (!(pelea.activa && v === piedra)) v.actualizar(dt, yo);
-			sombra(0, yo.x, yo.y, 0.44);
-			vecinos.forEach((v, i) => sombra(i + 1, v.x, v.y, v.r.radio));
+			let n = 0;
+			for (const q of companeros) q.cuerpo.figura.visible = Object.values(enPelea).some((a) => a.cuerpo === q.cuerpo);
+			for (const v of vecinos) {
+				const a = enPelea[v.id];
+				if (!a) {
+					v.actualizar(dt, yo);
+					v.figura.visible = !v.soloPelea;
+				}
+				if (a ? !a.ido : v.figura.visible) sombra(n++, v.x, v.y, v.r.radio * (v.r.vuela ? 0.8 : 1));
+			}
+			sombra(n++, yo.x, yo.y, 0.44);
+			for (const a of Object.values(enPelea)) if (a.cuerpo && a.id !== 'yo') sombra(n++, a.x, a.y, 0.44);
+			sombras.count = n;
 			sombras.instanceMatrix.needsUpdate = true;
 			// Señales: una gema que flota donde hay algo que hacer.
 			lugares.forEach((l, i) => {
@@ -462,7 +502,7 @@ void main(){
 				aro.scale.setScalar(1 + 0.12 * Math.sin(t * 6));
 			}
 			vida(dt, { y: centro.z, alto: cam.top * FONDO }, est.ocaso, abierta);
-			velar(dt, pelea.activa ? [yo, piedra] : [yo]);
+			velar(dt, pelea.activa ? Object.values(enPelea).filter((a) => !a.ido) : [yo]);
 			r.setRenderTarget(destino);
 			r.render(escena, cam);
 			[medida.llamadas, medida.triangulos] = [r.info.render.calls, r.info.render.triangles];

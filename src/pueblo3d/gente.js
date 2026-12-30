@@ -1,7 +1,7 @@
 // Quienes viven en el pueblo: vecinos que pasean y se paran a mirarte, animales y la piedra con
 // cristales del sendero. Los diseños son los aprobados de Arais; los recorridos, propuesta de Klarihel.
 import * as T from 'three';
-import { criatura, malla, vecino, viajero } from './piezas.js';
+import { criatura, malla, polillaHojas, tortugaMusgo, vecino, viajero } from './piezas.js';
 import { altura, ANCLAS } from './trazado.ts';
 
 const ang = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -14,17 +14,31 @@ const RUTINAS = {
 	arana: { arma: () => criatura(2), puntos: [[20.8, 5], [24.6, 4.8], [25.4, 6.6]], ritmo: 1.1, pausa: 4.5, radio: 0.62, salta: 0.05 },
 	piedra: { arma: () => criatura('piedra'), puntos: [[39.2, 5.6], [36.6, 6.8]], ritmo: 0.8, pausa: 4, radio: 0.72, salta: 0.16 }
 };
+/** La manada del campo de flores. Las tres primeras pasean; las demás salen si entra más gente a pelear. */
+const T3 = { arma: tortugaMusgo, ritmo: 0.7, radio: 0.5, salta: 0.05 };
+const P3 = { arma: polillaHojas, ritmo: 1.5, radio: 0.4, salta: 0.08, vuela: 0.5 };
+const MANADA = {
+	'tortuga-1': { ...T3, puntos: [[116.5, 30.5], [114.5, 30.6]], pausa: 5 },
+	'tortuga-2': { ...T3, puntos: [[118.6, 29.6], [118.5, 31.8]], pausa: 3.4 },
+	'polilla-1': { ...P3, puntos: [[117.6, 32.4], [115.4, 32.6], [119.4, 32.4]], pausa: 2.2 },
+	'polilla-2': { ...P3, puntos: [[114.5, 31.6]], pausa: 9 },
+	'tortuga-3': { ...T3, puntos: [[119.6, 32.4]], pausa: 9 },
+	'tortuga-4': { ...T3, puntos: [[114.6, 32.4]], pausa: 9 },
+	'tortuga-5': { ...T3, puntos: [[121.4, 28.6]], pausa: 9 },
+	'polilla-3': { ...P3, puntos: [[117.5, 33.4]], pausa: 9 }
+};
 const CERCA = 2.3;
 const LLAMADO = 3.4;
 
 export class Vecino {
 	constructor(id, material) {
 		this.id = id;
-		this.r = RUTINAS[id];
+		this.r = RUTINAS[id] ?? MANADA[id];
 		this.figura = this.r.arma();
 		this.figura.traverse((m) => {
 			if (m.isMesh) m.material = material;
 		});
+		this.alas = ['ala0', 'ala1'].map((n) => this.figura.getObjectByName(n)).filter(Boolean);
 		this.cabeza = this.figura.getObjectByName('cabeza');
 		this.partes = ['pierna0', 'pierna1', 'brazo0', 'brazo1'].map((n) => this.figura.getObjectByName(n));
 		[this.x, this.y] = this.r.puntos[0];
@@ -82,7 +96,8 @@ export class Vecino {
 		f.rotation.y = this.giro;
 		const paso = andando ? Math.sin(this.fase) : 0;
 		if (this.r.salta) {
-			f.position.y += andando ? Math.abs(paso) * this.r.salta : 0;
+			f.position.y += (andando ? Math.abs(paso) * this.r.salta : 0) + (this.r.vuela ? this.r.vuela + 0.09 * Math.sin(t * 3.1) : 0);
+			this.alas.forEach((q, i) => (q.rotation.y = (i ? 1 : -1) * (0.25 + 0.55 * Math.sin(t * 17))));
 			f.scale.y = andando ? 1 : 1 + 0.016 * Math.sin(t * 2.4);
 			f.rotation.z = this.id === 'piedra' && andando ? paso * 0.07 : 0;
 		} else {
@@ -96,17 +111,20 @@ export class Vecino {
 	}
 }
 export const crearVecinos = (material) => Object.keys(RUTINAS).map((id) => new Vecino(id, material));
+/** Las que pasean a la vista. */
+export const PASEAN = Object.keys(MANADA).slice(0, 3);
+export const HAY_MANADA = Object.keys(MANADA).length;
 
-/** Quien juega: tres trajes, el mismo cuerpo. */
+/** Quien juega: tres trajes, el mismo cuerpo. Un compañero lleva solo uno. */
 export class Viajero {
-	constructor(material) {
+	constructor(material, cuales = [0, 1, 2]) {
 		this.figura = new T.Group();
-		this.trajes = [0, 1, 2].map((v) => {
+		this.trajes = cuales.map((v, i) => {
 			const f = viajero(v);
 			f.traverse((m) => {
 				if (m.isMesh) m.material = material;
 			});
-			f.visible = v === 0;
+			f.visible = i === 0;
 			f.partes = ['pierna0', 'pierna1', 'brazo0', 'brazo1'].map((n) => f.getObjectByName(n));
 			this.figura.add(f);
 			return f;
@@ -139,6 +157,10 @@ export class Viajero {
 		this.giro = 0.35;
 		this.vaiven = 0;
 		this.antes = null;
+	}
+	/** Las piernas y los brazos del traje puesto. */
+	get partes() {
+		return this.trajes[this.traje].partes;
 	}
 	vestir(v) {
 		this.traje = v;

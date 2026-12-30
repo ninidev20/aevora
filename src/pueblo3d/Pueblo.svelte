@@ -12,7 +12,8 @@
 	import type { PasosClaro, VistaPasos } from './pasos';
 	import Ficha from './Ficha.svelte';
 	import Pelea from './Pelea.svelte';
-	import { RINCONES } from './trazado';
+	import { RINCONES, type Sitio } from './trazado';
+	import { manadaPara } from '../nucleo/pelea';
 
 	interface Props {
 		sesion: Sesion;
@@ -23,7 +24,7 @@
 		cambiarHora: () => boolean;
 		callar: () => boolean;
 		combate: Combate;
-		pelear: () => void;
+		pelear: (sitio?: Sitio, personas?: number) => void;
 		pasos: PasosClaro;
 		gustos: { traje: number; ocaso: boolean; mudo: boolean };
 		ir: (c: [number, number]) => void;
@@ -63,6 +64,8 @@
 	});
 	let ropero = $state(false);
 	let mas = $state(false);
+	/** Con cuántos personajes propios se entra a la manada. */
+	let cuantos = $state(1);
 	/** El panel recibe el foco al abrirse y lo devuelve al cerrarse. */
 	function foco(el: HTMLElement) {
 		const antes = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -174,11 +177,25 @@
 					{/if}
 					<div class="opciones">
 						{#if e.ancla === 'arco_pueblo'}
-							<button type="button" onclick={pelear}>Pelear</button>
+							<button type="button" onclick={() => pelear('arco')}>Pelear</button>
 							<button type="button" class="suave" onclick={() => (ficha = 'piedra')}>Observar</button>
 						{:else}
 							{#each e.acciones as a (a)}<button type="button" onclick={() => sesion.actuar(a)}>{a}</button>{/each}
 						{/if}
+					</div>
+				</section>
+			{:else if paso.manada}
+				<section class="caja" aria-labelledby="prado">
+					<h2 id="prado">La manada de las flores</h2>
+					<p>Tortugas que se acercan a morder y polillas que soplan polen de lejos. Si pierdes o te retiras, no pierdes nada.</p>
+					<div class="opciones tres" role="group" aria-label="Con cuántos personajes entras">
+						{#each [1, 2, 3] as n (n)}<button type="button" class={{ suave: cuantos !== n }} aria-pressed={cuantos === n} onclick={() => (cuantos = n)}>{n === 1 ? 'Solo tú' : `Tú y ${n - 1} más`}</button>{/each}
+					</div>
+					<p class="nota" role="status">{cuantos === 1 ? `Salen ${manadaPara(1).length} criaturas.` : `Adelanto del escuadrón: juegas el turno de tus ${cuantos} personajes. Salen ${manadaPara(cuantos).length} criaturas.`}</p>
+					<div class="opciones">
+						<button type="button" onclick={() => pelear('flores', cuantos)}>Pelear</button>
+						<button type="button" class="suave" onclick={() => (ficha = 'tortuga')}>Tortuga</button>
+						<button type="button" class="suave" onclick={() => (ficha = 'polilla')}>Polilla</button>
 					</div>
 				</section>
 			{:else if paso.cerca}
@@ -338,6 +355,11 @@
 		margin: 0 0 12px;
 		font-size: 15px;
 		line-height: 1.4;
+	}
+	.caja > p.nota {
+		margin: 8px 0 10px;
+		font-size: 13.5px;
+		color: #ffd98a;
 	}
 	.opciones,
 	.caja :global(.opciones) {

@@ -2,27 +2,32 @@
 // escena para que los cuente y publica lo que la interfaz muestra. El reloj solo corre en tu turno,
 // con la escena quieta y la página a la vista.
 import {
-	alcance, alcanza, aguanta, camino, empezar, flanco, FLANCO, habilidad, HABILIDADES, hacia, lista, ocupa, ordenar, PASOS, previa, rivalDe, SEGUNDOS, ser,
-	type Flanco, type Orden, type Pelea, type Practica, type Punto
+	alcance, alcanza, aguanta, camino, empezar, enPie, flanco, FLANCO, habilidad, HABILIDADES, hacia, lejos, lista, ocupa, ordenar, PASOS, previa, quien, rivalDe, SEGUNDOS, ser, seVen,
+	type Entrada, type Flanco, type Orden, type Pelea, type Practica, type Punto
 } from '../nucleo/pelea';
 import type { Almacen } from '../nucleo/guardado';
-import type { crearCampo } from './campo';
+import type { CampoPuesto } from './campo';
 import { despertar, sonar } from './sonido';
 
 export interface Flotante { n: number; x: number; y: number; texto: string; clase: string }
-export interface Previa { x: number; y: number; daño: number; pega: number; aguanta: number; flanco: Flanco; masque: number; de: string; hab: string }
+/** Lo que le haría a un rival la habilidad elegida. */
+export interface Previa { id: string; daño: number; pega: number; aguanta: number; flanco: Flanco; masque: number; mata: boolean }
 export interface Vista {
 	p: Pelea;
 	/** Vida que se muestra: baja cuando el golpe llega, no cuando se decide. */
 	vidas: Record<string, number>;
-	mana: number;
+	manas: Record<string, number>;
+	/** De quién se está contando el turno. */
+	juega: string;
 	hab: string | null;
 	/** ¿Está la escena contando algo? Mientras tanto no se aceptan órdenes. */
 	ocupada: boolean;
 	segundos: number;
 	flotantes: Flotante[];
 	letrero: { texto: string; de: string; n: number } | null;
-	previa: Previa | null;
+	/** Una por cada rival al que llega lo elegido, y a cuál le toca si confirmas. */
+	previas: Previa[];
+	blanco: string | null;
 	/** Se está escogiendo hacia dónde quedar mirando, para terminar el turno. */
 	girando: boolean;
 	aviso: string;
@@ -32,7 +37,7 @@ export interface Vista {
 	fin: Pelea['fin'];
 }
 interface Escena3d {
-	abrir(c: unknown, p: Pelea, aviso: (a: Record<string, unknown>) => void): void;
+	abrir(c: CampoPuesto, p: Pelea, aviso: (a: Record<string, unknown>) => void): void;
 	cerrar(): void;
 	marcar(m: Record<string, Punto[]>): void;
 	marcarDedo(ruta: Punto[], dedo: Punto[]): void;
@@ -43,15 +48,14 @@ interface Escena3d {
 	contando: boolean;
 }
 export interface OpcionesCombate {
-	campo: ReturnType<typeof crearCampo>;
 	escena: Escena3d;
 	almacen: Pick<Almacen, 'getItem' | 'setItem'> | null;
 	pantalla: (x: number, y: number, alto: number) => { x: number; y: number };
 	/** Dónde queda en pantalla lo que está encima de alguien. */
 	sobre: (id: string) => { x: number; y: number } | null;
 	alComer: () => void;
-	alGanar: () => void;
-	alCerrar: (yo: Punto, piedra: Punto) => void;
+	alGanar: (c: CampoPuesto) => void;
+	alCerrar: (p: Pelea, c: CampoPuesto) => void;
 }
 const CLAVE = 'aevora.practica';
 const TODAS = HABILIDADES.map((h) => h.id);
@@ -82,25 +86,30 @@ export function crearCombate(o: OpcionesCombate) {
 		v = { ...v, ...q };
 		for (const f of oyentes) f(v);
 	};
-	const c = o.campo;
+	let c: CampoPuesto;
+	const conVida = (p: Pelea) => Object.fromEntries(p.seres.map((s) => [s.id, s.vida]));
+	const conMana = (p: Pelea) => Object.fromEntries(p.seres.map((s) => [s.id, s.mana]));
 
 	/** Pinta las casillas según lo que se está decidiendo. */
 	function marcar() {
 		if (!v) return;
 		const { p, hab } = v;
-		const yo = ser(p, 'yo');
+		const yo = quien(p);
 		const m: Record<string, Punto[]> = {};
-		if (p.intento && !p.fin) m.peligro = p.intento.tipo === 'rodar' ? p.intento.linea : c.casillas.filter(([x]) => p.intento!.piezas.includes(c.franja(x)));
-		if (!v.ocupada && !p.fin && p.de === 'yo') {
+		if (!p.fin) m.peligro = enPie(p, 1).flatMap(({ intento: t }) => (!t ? [] : t.tipo === 'rodar' ? t.linea : c.casillas.filter(([x]) => t.piezas.includes(c.franja(x)))));
+		if (!v.ocupada && !p.fin && yo.bando === 0) {
 			if (hab) {
 				const h = habilidad(hab);
 				const q = c.casillas.filter((k) => alcanza(c, p, yo, h, k));
 				m.alcance = [...q];
-				m.blanco = q.filter(([x, y]) => ocupa(p, x, y)?.bando === 1);
+				m.blanco = v.previas.map(({ id }) => ser(p, id)).map((s) => [s.x, s.y] as Punto);
+				const b = v.blanco && ser(p, v.blanco);
+				if (b) m.elegido = [[b.x, b.y]];
 			} else if (!v.girando) {
-				// Por dónde le duele más a cada rival: ámbar de lado, rojo por la espalda.
+				// Por dónde le duele más al rival más cercano: ámbar de lado, rojo por la espalda.
 				const junto: Record<Flanco, Punto[]> = { frente: [], lado: [], espalda: [] };
-				for (const r of p.seres.filter((s) => s.bando === 1 && s.vida > 0))
+				const r = rivalDe(p, yo);
+				if (r)
 					for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
 						const k: Punto = [r.x + dx, r.y + dy];
 						if (c.nivel(...k) !== null && !ocupa(p, ...k)) junto[flanco(r, { x: k[0], y: k[1] })].push(k);
@@ -113,26 +122,32 @@ export function crearCombate(o: OpcionesCombate) {
 		o.escena.marcar(m);
 		o.escena.escoger(v.girando && !v.ocupada ? [yo.x, yo.y] : null);
 	}
-	function calcularPrevia(): Previa | null {
-		if (!v?.hab || v.ocupada) return null;
-		const yo = ser(v.p, 'yo');
-		const h = habilidad(v.hab);
-		const r = v.p.seres.find((s) => s.bando === 1 && s.vida > 0 && alcanza(c, v!.p, yo, h, [s.x, s.y]));
-		if (!r) return null;
-		const q = previa(c, v.p, yo, r, h);
-		const s = o.pantalla(r.x + 0.5, r.y + 0.5, 2.3);
-		return { x: s.x, y: s.y, daño: q.daño, pega: q.pega, aguanta: q.aguanta, flanco: q.flanco, masque: FLANCO[q.flanco], de: r.id, hab: h.nombre };
+	/** Lo que haría la habilidad elegida a cada rival que alcanza, y a cuál apunta: el que cae o el que más pierde. */
+	function apuntar(hab: string | null, prefiere: string | null = null): Pick<Vista, 'hab' | 'previas' | 'blanco' | 'aviso'> {
+		if (!v || !hab) return { hab: null, previas: [], blanco: null, aviso: '' };
+		const [p, yo, h] = [v.p, quien(v.p), habilidad(hab)];
+		const previas = enPie(p, 1).filter((s) => alcanza(c, p, yo, h, [s.x, s.y])).map((s): Previa => {
+			const q = previa(c, p, yo, s, h);
+			return { id: s.id, daño: q.daño, pega: q.pega, aguanta: q.aguanta, flanco: q.flanco, masque: FLANCO[q.flanco], mata: q.daño >= s.vida };
+		});
+		const blanco = previas.find((q) => q.id === prefiere) ?? [...previas].sort((m, n) => Number(n.mata) - Number(m.mata) || n.daño - m.daño)[0];
+		const tapado = !previas.length && h.forma === 'tiro' && enPie(p, 1).some((s) => lejos(s, yo) >= h.min && lejos(s, yo) <= h.max && !seVen(c, [yo.x, yo.y], [s.x, s.y], p));
+		return { hab, previas, blanco: blanco?.id ?? null, aviso: previas.length ? '' : tapado ? 'Algo lo tapa. Muévete hasta verlo.' : 'Desde aquí no llega. Muévete y vuelve a apuntar.' };
 	}
 	function aviso(a: Record<string, unknown>) {
 		if (!v) return;
-		if (a.letrero) cambiar({ letrero: { texto: String(a.letrero), de: String(a.de), n: ++serie } });
+		if (a.turno) cambiar({ juega: String(a.turno) });
+		else if (a.letrero) cambiar({ letrero: { texto: String(a.letrero), de: String(a.de), n: ++serie } });
 		else if (a.vida) {
 			const id = String(a.vida);
 			cambiar({ vidas: { ...v.vidas, [id]: Number(a.queda) } });
 			// Al pasar de la mitad se le notan los golpes.
 			if (id === 'piedra' && Number(a.queda) * 2 <= ser(v.p, id).vidaMax && Number(a.queda) > 0) o.escena.gastar(true);
 		}
-		else if (a.cura) cambiar({ vidas: { ...v.vidas, yo: ser(v.p, 'yo').vida }, mana: ser(v.p, 'yo').mana });
+		else if (a.cura) {
+			const q = ser(v.p, String(a.cura));
+			cambiar({ vidas: { ...v.vidas, [q.id]: v.vidas[q.id] + (a.que === 'vida' ? Number(a.cuanto) : 0) }, manas: { ...v.manas, [q.id]: q.mana } });
+		}
 		else if (a.practica) {
 			practica = { ...v.p.practica };
 			guardar();
@@ -150,15 +165,15 @@ export function crearCombate(o: OpcionesCombate) {
 		const r = ordenar(c, v.p, q);
 		if (!r.sucesos.length) return false;
 		if (r.p.pan < pan) o.alComer();
-		if (r.p.fin === 'gana') o.alGanar();
+		if (r.p.fin === 'gana') o.alGanar(c);
 		practica = { ...r.p.practica };
 		guardar();
-		const nuevo = r.p.turno !== v.p.turno;
-		cambiar({ p: r.p, hab: null, previa: null, girando: false, ocupada: true, mana: ser(r.p, 'yo').mana, aviso: '', ...(nuevo ? { segundos: SEGUNDOS } : {}) });
+		const nuevo = r.p.turno !== v.p.turno || r.p.de !== v.p.de;
+		cambiar({ p: r.p, ...apuntar(null), girando: false, ocupada: true, manas: conMana(r.p), ...(nuevo ? { segundos: SEGUNDOS } : {}) });
 		marcar();
 		o.escena.contar(r.sucesos, () => {
 			if (!v) return;
-			cambiar({ ocupada: false, fin: v.p.fin, vidas: Object.fromEntries(v.p.seres.map((s) => [s.id, s.vida])) });
+			cambiar({ ocupada: false, fin: v.p.fin, juega: v.p.de, vidas: conVida(v.p) });
 			o.escena.mirar(v.p.seres);
 			if (v.p.fin === 'retirada') return api.cerrar();
 			marcar();
@@ -178,49 +193,58 @@ export function crearCombate(o: OpcionesCombate) {
 			f(v);
 			return () => oyentes.delete(f);
 		},
-		abrir(q: { yo: Punto; piedra: Punto; pan: number; victorias: number }) {
+		/** Entran quienes diga `grupo` (el primero eres tú, con tu práctica; los demás la comparten y no la guardan). */
+		abrir(q: { campo: CampoPuesto; grupo: { id: string; nombre: string; en: Punto }[]; rivales: Entrada['rivales']; pan: number; victorias: number }) {
 			despertar();
-			const p = empezar({ ...q, practica });
+			c = q.campo;
+			const p = empezar({ ...q, grupo: q.grupo.map((g) => ({ ...g, practica })) });
 			v = {
-				p, vidas: Object.fromEntries(p.seres.map((s) => [s.id, s.vida])), mana: ser(p, 'yo').mana, hab: null, ocupada: true, segundos: SEGUNDOS, flotantes: [],
-				letrero: null, previa: null, girando: false, aviso: '', orden, entro: { ...practica }, fin: null
+				p, vidas: conVida(p), manas: conMana(p), juega: p.de, hab: null, ocupada: true, segundos: SEGUNDOS, flotantes: [],
+				letrero: null, previas: [], blanco: null, girando: false, aviso: '', orden, entro: { ...practica }, fin: null
 			};
 			o.escena.abrir(c, p, aviso);
 			cambiar({});
-			o.escena.contar([{ t: 'turno', de: 'yo', turno: 1 }], () => {
+			o.escena.contar([{ t: 'llegar' }, { t: 'turno', de: 'yo', turno: 1 }], () => {
 				cambiar({ ocupada: false });
 				marcar();
 			});
 		},
 		cerrar() {
 			if (!v) return;
-			const [a, b] = [ser(v.p, 'yo'), ser(v.p, 'piedra')];
+			const { p } = v;
 			o.escena.cerrar();
 			v = null;
 			for (const f of oyentes) f(null);
-			o.alCerrar([a.x, a.y], [b.x, b.y]);
+			o.alCerrar(p, c);
 		},
 		/** Un botón de habilidad: la primera vez apunta, la segunda pega. */
 		elegir(id: string | null) {
 			if (!v || v.ocupada || v.p.fin) return;
 			despertar();
 			if (id && !lista(v.p, habilidad(id))) return;
-			if (id && id === v.hab && v.previa) {
-				const r = ser(v.p, 'piedra');
-				dar({ t: 'usar', hab: id, en: [r.x, r.y] });
-				return;
-			}
+			if (id && id === v.hab && v.blanco) return api.pegarle(v.blanco);
 			sonar('toque');
 			if (v.girando) cambiar({ girando: false });
-			cambiar({ hab: id === v.hab ? null : id, aviso: '' });
-			const q = calcularPrevia();
-			cambiar({ previa: q, aviso: v.hab && !q ? 'Desde aquí no llega. Muévete y vuelve a apuntar.' : '' });
+			cambiar(apuntar(id === v.hab ? null : id));
+			marcar();
+		},
+		pegarle(id: string) {
+			if (!v?.hab) return;
+			const r = ser(v.p, id);
+			dar({ t: 'usar', hab: v.hab, en: [r.x, r.y] });
+		},
+		/** Apunta a otro de los que alcanza: a uno en particular, o al siguiente. */
+		apuntarA(id?: string) {
+			if (!v?.hab || v.ocupada || !v.previas.length) return;
+			const i = v.previas.findIndex((q) => q.id === v!.blanco);
+			sonar('toque');
+			cambiar({ blanco: id ?? v.previas[(i + 1) % v.previas.length].id });
 			marcar();
 		},
 		/** Un toque en el campo. Devuelve true si se tocó al rival sin nada que hacerle (para ver su ficha). */
 		tocar(x: number, y: number): boolean {
 			if (!v || v.ocupada || v.p.fin) return false;
-			const yo = ser(v.p, 'yo');
+			const yo = quien(v.p);
 			if (v.girando) {
 				// Vale tocar la flecha o cualquier casilla hacia ese lado; tocarte a ti lo deja.
 				if (x === yo.x && y === yo.y) api.girar(false);
@@ -229,11 +253,16 @@ export function crearCombate(o: OpcionesCombate) {
 			}
 			const r = ocupa(v.p, x, y);
 			if (r?.bando === 1) {
-				if (v.hab && alcanza(c, v.p, yo, habilidad(v.hab), [x, y])) dar({ t: 'usar', hab: v.hab, en: [x, y] });
+				// Apunta y confirma: el primer toque lo escoge y el segundo le pega.
+				if (v.hab && v.blanco === r.id) api.pegarle(r.id);
+				else if (v.hab && v.previas.some((q) => q.id === r.id)) api.apuntarA(r.id);
 				else {
 					// Sin nada elegido se apunta con lo primero que llegue, en tu orden.
 					const h = v.p.accion ? v.orden.map(habilidad).find((q) => lista(v!.p, q) && alcanza(c, v!.p, yo, q, [x, y])) : undefined;
-					if (h) api.elegir(h.id);
+					if (h) {
+						if (v.hab !== h.id) api.elegir(h.id);
+						api.apuntarA(r.id);
+					}
 					else if (v.p.accion) cambiar({ aviso: 'Desde aquí no le llegas. Acércate un poco.' });
 					else return true;
 				}
@@ -247,37 +276,39 @@ export function crearCombate(o: OpcionesCombate) {
 		/** Con ratón: el camino hasta la casilla que se señala. */
 		senalar(x: number, y: number) {
 			if (!v || v.ocupada || v.p.fin || v.hab || v.girando) return o.escena.marcarDedo([], []);
-			const a = alcance(c, v.p, ser(v.p, 'yo'), v.p.pasos);
+			const a = alcance(c, v.p, quien(v.p), v.p.pasos);
 			const l = camino(a, x, y);
 			o.escena.marcarDedo(l.slice(1, -1), l.length > 1 ? [l.at(-1)!] : []);
 		},
 		paso(dx: number, dy: number) {
 			if (!v) return;
 			if (v.girando) return void api.quedar([dx, dy]);
-			const yo = ser(v.p, 'yo');
+			const yo = quien(v.p);
 			if (v.hab) api.elegir(null);
 			dar({ t: 'mover', a: [yo.x + dx, yo.y + dy] });
 		},
 		ordenar: dar,
 		/** Terminar el turno pregunta primero hacia dónde quedas mirando. */
 		girar(si = true) {
-			if (!v || v.ocupada || v.p.fin || v.p.de !== 'yo') return;
+			if (!v || v.ocupada || v.p.fin) return;
 			despertar();
 			sonar('toque');
-			cambiar({ girando: si, hab: null, previa: null, aviso: '' });
+			cambiar({ girando: si, ...apuntar(null) });
 			marcar();
 		},
 		/** Con esa mirada se cierra el turno; sin dirección, de frente al rival más cercano. */
 		quedar(m: Punto | null) {
 			if (!v) return;
-			const yo = ser(v.p, 'yo');
+			const yo = quien(v.p);
 			dar({ t: 'terminar', hacia: m ?? hacia(yo, rivalDe(v.p, yo) ?? yo, yo.mira) });
 		},
 		sobre: o.sobre,
+		/** El rival en pie más cercano a quien juega. */
+		cercano: () => (v ? (rivalDe(v.p, quien(v.p))?.id ?? null) : null),
 		/** Hacia dónde apunta en la pantalla cada una de las cuatro direcciones, en grados. */
 		rumbos() {
 			if (!v) return [];
-			const yo = ser(v.p, 'yo');
+			const yo = quien(v.p);
 			const q = o.pantalla(yo.x + 0.5, yo.y + 0.5, 0);
 			return ([[0, -1], [1, 0], [0, 1], [-1, 0]] as Punto[]).map((m) => {
 				// El suelo plano: las cuatro direcciones giran con la cámara, no con el terreno.
@@ -295,14 +326,10 @@ export function crearCombate(o: OpcionesCombate) {
 			guardar();
 			cambiar({ orden });
 		},
-		/** Cada cuadro: el reloj del turno y dónde va la previsualización. */
+		/** Cada cuadro: corre el reloj del turno. */
 		cuadro(dt: number) {
 			if (!v || v.p.fin) return;
-			if (v.previa) {
-				const q = calcularPrevia();
-				if (q && (Math.abs(q.x - v.previa.x) > 1 || Math.abs(q.y - v.previa.y) > 1)) cambiar({ previa: q });
-			}
-			if (v.ocupada || v.p.de !== 'yo') return;
+			if (v.ocupada) return;
 			const antes = v.segundos;
 			const ahora = Math.max(0, antes - dt);
 			v.segundos = ahora;

@@ -1,39 +1,48 @@
 <script lang="ts">
 	// La ficha de cualquiera que participa: lo que tiene, lo que le pasa, por qué y hasta cuándo. En la
 	// tuya además se ordenan las habilidades.
-	import { aguanta, BASE, FLANCO, habilidad, piedraDe, ser, type Ser } from '../nucleo/pelea';
+	import { aguanta, BASE, FLANCO, habilidad, manadaDe, piedraDe, ser, type Rival, type Ser } from '../nucleo/pelea';
 	import type { Combate, Vista } from './combate';
 	import Icono from './Icono.svelte';
 
 	let { id, combate, v, victorias, cerrar, foco }: { id: string; combate: Combate; v: Vista | null; victorias: number; cerrar: () => void; foco: (el: HTMLElement) => () => void } = $props();
+	const NOMBRE: Record<Rival, string> = { piedra: 'Piedra con cristales', tortuga: 'Tortuga de musgo', polilla: 'Polilla de hojas' };
+	const COMO: Record<Rival, string> = {
+		piedra: 'Una roca vieja que cuida el claro. Pega de cerca, lanza cristales, rueda en línea recta y a veces conjura.',
+		tortuga: 'Lleva musgo por caparazón y una bellota que ya brotó. Se te acerca y muerde. Cuando le queda poca vida se guarda una vez, y ahí aguanta el doble.',
+		polilla: 'Un copo de pelusa con alas de hoja. Se queda lejos y sopla polen, que te quita un paso del próximo turno. Una roca o un cuerpo de por medio la tapan.'
+	};
+	const clase = $derived((id.split('-')[0] === 'yo' ? 'persona' : id.split('-')[0]) as Ser['clase']);
+	const mia = $derived(clase === 'persona');
+	/** Sin pelea: cómo saldría ahora mismo. */
 	const quieta: Ser = $derived.by(() => {
-		const r = piedraDe(victorias);
-		return { id: 'piedra', nombre: 'Piedra con cristales', bando: 1, x: 0, y: 0, vida: r.vidaMax, mira: [0, 1], mana: 0, manaMax: 0, estados: [], ...r };
+		const r = clase === 'tortuga' || clase === 'polilla' ? manadaDe(clase, combate.practica) : piedraDe(victorias);
+		return { id, clase, nombre: NOMBRE[clase as Rival] ?? '', bando: 1, x: 0, y: 0, vida: r.vidaMax, mira: [0, 1], mana: 0, manaMax: 0, estados: [], arma: 'espada', intento: null, conjuro: 0, tiro: 0, entreno: 0, ...r };
 	});
-	const s = $derived(v ? ser(v.p, id) : quieta);
-	const mia = $derived(id === 'yo');
+	const s = $derived((v && ser(v.p, id)) || quieta);
 	const DICE: Record<string, [string, string]> = {
 		cubierto: ['En guardia', 'Aguantas el doble y no te pueden empujar. Hasta tu próximo turno.'],
 		aturdida: ['Aturdida', 'No aguanta nada y pierde su próximo turno.'],
 		conjurando: ['Conjura', 'No se mueve mientras sostiene la lluvia de cristales. Si rompes todos los cristales, se aturde.'],
 		cristal: ['Piel de cristal', 'Las flechas no le hacen nada. Le dura dos turnos suyos.'],
+		polen: ['Polen', 'El próximo turno tiene un paso menos.'],
 		furia: ['Furiosa', 'Con un tercio de vida o menos pega más, camina más y conjura más seguido.']
 	};
-	const intento = $derived(!mia && v?.p.intento);
+	const intento = $derived(!mia && s.intento);
 </script>
 
 <div class="fondo">
 	<div class="caja" role="dialog" aria-modal="true" aria-labelledby="ficha" {@attach foco}>
-		<h2 id="ficha">{mia ? 'Tu ficha' : s.nombre}</h2>
-		{#if !mia}<p>Una roca vieja que cuida el claro. Pega de cerca, lanza cristales, rueda en línea recta y a veces conjura.{victorias ? ` Ya le ganaste ${victorias} ${victorias === 1 ? 'vez' : 'veces'} y cada vez vuelve más fuerte.` : ''}</p>{/if}
+		<h2 id="ficha">{id === 'yo' ? 'Tu ficha' : s.nombre}</h2>
+		{#if !mia}<p>{COMO[clase as Rival]}{clase === 'piedra' && victorias ? ` Ya le ganaste ${victorias} ${victorias === 1 ? 'vez' : 'veces'} y cada vez vuelve más fuerte.` : ''}</p>{/if}
 		<dl>
 			<div><dt>Vida</dt><dd>{s.vida} de {s.vidaMax}</dd></div>
 			{#if s.manaMax}<div><dt>Maná</dt><dd>{s.mana} de {s.manaMax}</dd></div>{/if}
 			<div><dt>Ataque</dt><dd>{s.ataque}{#if mia && s.ataque > BASE.ataque}<small>{BASE.ataque} + {s.ataque - BASE.ataque} de práctica</small>{/if}</dd></div>
 			<div><dt>Aguante</dt><dd>{aguanta(s)}{#if aguanta(s) !== s.aguante}<small>normal {s.aguante}</small>{:else if mia && s.aguante > BASE.aguante}<small>{BASE.aguante} + {s.aguante - BASE.aguante} de práctica</small>{/if}</dd></div>
 		</dl>
-		{#if !mia}<p class="mapa"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="17" y="17" width="26" height="26" rx="4" /><path class="f" d="M30 57l-8-9h16z" /><path class="l" d="M8 19h4v24H8zM48 19h4v24h-4z" /><path class="e" d="M17 5h26v7H17z" /></svg><span>De <b class="f">frente</b>, el daño normal. De <b class="l">lado</b>, {FLANCO.lado} % más. Por la <b class="e">espalda</b>, {FLANCO.espalda} % más. Al cerrar su turno se voltea para cuidarse; mientras conjura o está aturdida, no.</span></p>{/if}
-		{#each s.estados as e (e.id)}<p class="estado"><b>{DICE[e.id][0]}.</b> {DICE[e.id][1]}</p>{/each}
+		{#if !mia}<p class="mapa"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="17" y="17" width="26" height="26" rx="4" /><path class="f" d="M30 57l-8-9h16z" /><path class="l" d="M8 19h4v24H8zM48 19h4v24h-4z" /><path class="e" d="M17 5h26v7H17z" /></svg><span>De <b class="f">frente</b>, el daño normal. De <b class="l">lado</b>, {FLANCO.lado} % más. Por la <b class="e">espalda</b>, {FLANCO.espalda} % más. Al cerrar su turno se voltea para cuidarse{clase === 'piedra' ? '; mientras conjura o está aturdida, no' : ''}.</span></p>{/if}
+		{#each s.estados as e (e.id)}<p class="estado"><b>{clase === 'tortuga' && e.id === 'cubierto' ? 'Se guarda' : DICE[e.id][0]}.</b> {clase === 'tortuga' && e.id === 'cubierto' ? 'Aguanta el doble y no la puedes empujar hasta que le toque.' : DICE[e.id][1]}</p>{/each}
 		{#if intento}<p class="estado"><b>{intento.tipo === 'rodar' ? 'Prepara: rodar.' : 'Prepara: lluvia de cristales.'}</b> {intento.tipo === 'rodar' ? 'Sigue la línea roja, empuja dos casillas y se aturde si choca con una roca.' : `Cae ${intento.faltan === 2 ? 'en dos turnos' : 'al terminar este turno'} sobre las franjas rojas.`}</p>{/if}
 		{#if mia}
 			<p>El daño es lo que pega uno menos lo que aguanta el otro. De lado duele {FLANCO.lado} % más y por la espalda, {FLANCO.espalda} % más: fíjate hacia dónde quedas al terminar. Cada golpe que das sube tu ataque, y cada uno que recibes, tu aguante.</p>

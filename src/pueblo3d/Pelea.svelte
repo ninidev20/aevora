@@ -1,26 +1,41 @@
 <script lang="ts">
 	// Lo que va encima de la pelea: quién está cómo, de quién es el turno, qué puedes hacer y cuánto
 	// haría. Todo se puede con el pulgar; con teclado, la tecla sale en cada botón.
-	import { BASE, habilidad, lista, PAN, PASOS, POCION, SEGUNDOS, ser, tiene } from '../nucleo/pelea';
+	import { BASE, enPie, habilidad, lista, PAN, PASOS, POCION, SEGUNDOS, ser, tiene } from '../nucleo/pelea';
 	import type { Combate, Vista } from './combate';
 	import Icono from './Icono.svelte';
 	import Vida from './Vida.svelte';
 
 	let { v, combate, verFicha, mudo, callar, otra }: { v: Vista; combate: Combate; ficha: string | null; verFicha: (id: string | null) => void; mudo: boolean; callar: () => void; otra: () => void } = $props();
-	const yo = $derived(ser(v.p, 'yo'));
-	const rival = $derived(ser(v.p, 'piedra'));
-	const mio = $derived(v.p.de === 'yo' && !v.ocupada && !v.p.fin);
+	/** De quien se muestra el maná y las acciones: tuyo, o de otro de tus personajes en su turno. */
+	const yo = $derived(ser(v.p, v.p.de).bando === 0 ? ser(v.p, v.p.de) : ser(v.p, 'yo'));
+	const rivales = $derived(v.p.seres.filter((s) => s.bando === 1));
+	const manada = $derived(rivales.length > 1);
+	const rival = $derived(rivales[0]);
+	const varios = $derived(v.p.seres.length - rivales.length > 1);
+	const juegoYo = $derived(ser(v.p, v.juega).bando === 0);
+	const mio = $derived(!v.ocupada && !v.p.fin);
+	const nombre = $derived(yo.id === 'yo' ? 'Tú' : yo.nombre);
+	/** A quién le toca ahora y quiénes siguen, sin los que ya cayeron. */
+	const turnos = $derived.by(() => {
+		const i = v.p.orden.indexOf(v.juega);
+		return [...v.p.orden.slice(i), ...v.p.orden.slice(0, i)].filter((id) => v.vidas[id] > 0).map((id) => ser(v.p, id));
+	});
+	const TINTES = ['#5fb45c', '#4b9fe0', '#e0a92e', '#b07ae0', '#e08a5c', '#3fbfae'];
+	const tinteDe = (id: string) => (varios ? TINTES[v.p.seres.findIndex((s) => s.id === id) % TINTES.length] : undefined);
+	const blanco = $derived(v.previas.find((q) => q.id === v.blanco));
 	const elegida = $derived(v.hab ? habilidad(v.hab) : null);
 	const habs = $derived(v.orden.map(habilidad));
-	const ESTADOS: Record<string, string> = { cubierto: 'En guardia', aturdida: 'Aturdida', conjurando: 'Conjura', cristal: 'Piel de cristal', furia: 'Furiosa' };
+	const ESTADOS: Record<string, string> = { cubierto: 'En guardia', aturdida: 'Aturdida', conjurando: 'Conjura', cristal: 'Piel de cristal', furia: 'Furiosa', polen: 'Polen' };
 	const consejo = $derived.by(() => {
 		if (!mio) return '';
 		if (v.girando) return 'Así te van a encontrar en su turno. Por la espalda duele más.';
 		if (v.aviso) return v.aviso;
-		if (elegida) return elegida.texto;
-		const t = v.p.intento;
+		if (elegida) return v.previas.length > 1 ? `${elegida.texto} Toca a otra para cambiar de blanco.` : elegida.texto;
+		const t = rival.intento;
 		if (t?.tipo === 'lluvia') return `Conjura con ${t.piezas.length} ${t.piezas.length === 1 ? 'cristal' : 'cristales'}. ${t.faltan === 2 ? 'Cae en dos turnos' : 'Cae al terminar tu turno'}. Cada golpe rompe uno y salva su franja.`;
 		if (t?.tipo === 'rodar') return 'Va a rodar por la línea roja. Si choca con una roca, se aturde.';
+		if (tiene(yo, 'polen') && v.p.pasos === PASOS - 1) return `${yo.id === 'yo' ? 'Tienes' : 'Tiene'} polen encima: este turno hay un paso menos.`;
 		if (tiene(rival, 'aturdida')) return 'Está aturdida: ahora no aguanta nada.';
 		return v.p.pasos ? 'Toca una casilla turquesa para moverte.' : 'Ya no te quedan pasos.';
 	});
@@ -40,12 +55,22 @@
 			const l = [...caja.children].map((el) => ({ el: el as HTMLElement, q: combate.sobre((el as HTMLElement).dataset.id!) })).filter((a) => a.q);
 			// De abajo hacia arriba: la de atrás sube lo justo para que se lean las dos.
 			l.sort((a, b) => b.q!.y - a.q!.y);
-			const puestas: { x: number; y: number }[] = [];
+			const puestas: { x: number; y: number; w: number; h: number }[] = [];
 			for (const { el, q } of l) {
+				const [w, h] = [el.offsetWidth, el.offsetHeight];
+				const x = Math.max(w / 2 + 4, Math.min(innerWidth - w / 2 - 4, q!.x));
 				let y = q!.y;
-				for (const p of puestas) if (Math.abs(p.x - q!.x) < 62 && Math.abs(p.y - y) < 18) y = p.y - 18;
-				puestas.push({ x: q!.x, y });
-				el.style.transform = `translate(${q!.x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+				if (!el.classList.contains('fuera')) {
+					for (let i = 0; i < puestas.length; i++) {
+						const p = puestas[i];
+						if (Math.abs(p.x - x) >= (p.w + w) / 2 + 3 || y <= p.y - p.h - 3 || y - h >= p.y + 3) continue;
+						y = p.y - p.h - 4;
+						i = -1;
+					}
+					puestas.push({ x, y, w, h });
+				}
+				el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+				el.style.setProperty('--hilo', q!.y - y > 6 ? `${(q!.y - y).toFixed(0)}px` : '0');
 			}
 		};
 		mover();
@@ -56,43 +81,55 @@
 </script>
 
 <div class="marcador">
-	<button type="button" class={['quien', { turno: v.p.de === 'yo' }]} onclick={() => verFicha('yo')} aria-label={`Tú: ${v.vidas.yo} de ${yo.vidaMax} de vida y ${v.mana} de maná. Ver ficha`}>
-		<b>Tú</b>
-		<span class="barra mana"><i style:width={`${(v.mana / yo.manaMax) * 100}%`}></i><em>Maná {v.mana}</em></span>
-		<span class="estados">{#each yo.estados as s (s.id)}<small>{ESTADOS[s.id]}</small>{/each}{#if v.vidas.yo * 3 <= yo.vidaMax && v.vidas.yo}<small class="limite">Practicas el doble</small>{/if}</span>
+	<button type="button" class={['quien', { turno: juegoYo }]} onclick={() => verFicha(yo.id)} aria-label={`${nombre}: ${v.vidas[yo.id]} de ${yo.vidaMax} de vida y ${v.manas[yo.id]} de maná. Ver ficha`}>
+		<b>{#if varios}<i class="pinta" style:background={tinteDe(yo.id)}></i>{/if}{nombre}</b>
+		<span class="barra mana"><i style:width={`${(v.manas[yo.id] / yo.manaMax) * 100}%`}></i><em>Maná {v.manas[yo.id]}</em></span>
+		<span class="estados">{#each yo.estados as s (s.id)}<small>{ESTADOS[s.id]}</small>{/each}{#if v.vidas[yo.id] * 3 <= yo.vidaMax && v.vidas[yo.id]}<small class="limite">Practicas el doble</small>{/if}</span>
 	</button>
 	<div class={['reloj', { prisa: resta <= 10 && mio }]}>
 		<svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" /><circle class="va" cx="22" cy="22" r="19" pathLength="100" stroke-dasharray={`${(v.segundos / SEGUNDOS) * 100} 100`} /></svg>
-		<b role="timer" aria-label={`${resta} segundos`}>{v.p.de === 'yo' ? resta : '…'}</b>
+		<b role="timer" aria-label={`${resta} segundos`}>{juegoYo ? resta : '…'}</b>
 	</div>
-	<button type="button" class={['quien', 'rival', { turno: v.p.de !== 'yo' }]} onclick={() => verFicha('piedra')} aria-label={`${rival.nombre}: ${v.vidas.piedra} de ${rival.vidaMax} de vida. Ver ficha`}>
-		<b>Piedra</b>
-		<span class="estados">{#each rival.estados as s (s.id)}<small class={{ mala: s.id === 'furia' }}>{ESTADOS[s.id]}</small>{:else}<small class="nada">Ver ficha</small>{/each}</span>
-	</button>
+	{#if manada}
+		<button type="button" class={['quien', 'rival', { turno: !juegoYo }]} onclick={() => verFicha(combate.cercano())} aria-label={`La manada: quedan ${turnos.filter((s) => s.bando === 1).length} de ${rivales.length}. Ver la más cercana`}>
+			<b>Manada</b>
+			<span class="estados"><small class="nada">Quedan {turnos.filter((s) => s.bando === 1).length} de {rivales.length}</small></span>
+		</button>
+	{:else}
+		<button type="button" class={['quien', 'rival', { turno: !juegoYo }]} onclick={() => verFicha(rival.id)} aria-label={`${rival.nombre}: ${v.vidas[rival.id]} de ${rival.vidaMax} de vida. Ver ficha`}>
+			<b>Piedra</b>
+			<span class="estados">{#each rival.estados as s (s.id)}<small class={{ mala: s.id === 'furia' }}>{ESTADOS[s.id]}</small>{:else}<small class="nada">Ver ficha</small>{/each}</span>
+		</button>
+	{/if}
+	{#if v.p.seres.length > 2}
+		<ol class="turnos" aria-label="Orden de turnos">
+			{#each turnos as s, i (s.id)}
+				<li>
+					<button type="button" class={['ficha', { rival: s.bando === 1, ahora: !i, apunta: v.blanco === s.id }]} style:--tinte={tinteDe(s.id)} onclick={() => (v.previas.some((q) => q.id === s.id) ? combate.apuntarA(s.id) : verFicha(s.id))} aria-label={`${i ? 'Después' : 'Ahora'}: ${s.id === 'yo' ? 'Tú' : s.nombre}, ${v.vidas[s.id]} de vida`}>
+						<Icono id={s.clase} />
+						<i style:width={`${(v.vidas[s.id] / s.vidaMax) * 100}%`}></i>
+					</button>
+				</li>
+			{/each}
+		</ol>
+	{/if}
 </div>
 
 <!-- La vida va encima de cada quien: es la convención para todos los que peleen. -->
 <div class="vidas" aria-hidden="true" {@attach seguir}>
 	{#each v.p.seres as s (s.id)}
-		<Vida id={s.id} rival={s.bando === 1} queda={v.vidas[s.id]} max={s.vidaMax} daño={v.previa?.de === s.id ? v.previa.daño : 0} />
+		<Vida {s} queda={v.vidas[s.id]} previa={v.previas.find((q) => q.id === s.id)} blanco={v.blanco === s.id} angosta={v.p.seres.length > 2} tinte={s.bando ? undefined : tinteDe(s.id)} />
 	{/each}
 </div>
 
 {#if v.letrero}{#key v.letrero.n}<p class={['letrero', { rival: v.letrero.de !== 'yo' }]} role="status">{v.letrero.texto}</p>{/key}{/if}
 {#each v.flotantes as f (f.n)}<span class={['flota', f.clase]} style:left={`${f.x}px`} style:top={`${f.y}px`} aria-hidden="true">{f.texto}</span>{/each}
-{#if v.previa}
-	<div class="previa" style:left={`${v.previa.x}px`} style:top={`${v.previa.y}px`} role="status">
-		<b>−{v.previa.daño}</b>
-		<small>{v.previa.pega} − {v.previa.aguanta}</small>
-		{#if v.previa.masque}<small class={v.previa.flanco}>{v.previa.flanco} +{v.previa.masque} %</small>{/if}
-	</div>
-{/if}
 
 {#if v.fin && v.fin !== 'retirada'}
 	<div class="mando fin">
 		<section class="caja" aria-labelledby="fin">
-			<h2 id="fin">{v.fin === 'gana' ? '¡Le ganaste a la piedra!' : 'Te quedaste sin aliento'}</h2>
-			<p>{v.fin === 'gana' ? 'Se sienta a descansar. La próxima vez va a estar más fuerte.' : 'No pierdes nada. Lo que practicaste se queda contigo y la próxima se nota.'}</p>
+			<h2 id="fin">{v.fin === 'gana' ? (manada ? '¡La manada se fue!' : '¡Le ganaste a la piedra!') : 'Te quedaste sin aliento'}</h2>
+			<p>{v.fin === 'gana' ? manada ? 'Se esconden entre las flores. Vuelven cuando quieras, a la altura de lo que practiques.' : 'Se sienta a descansar. La próxima vez va a estar más fuerte.' : 'No pierdes nada. Lo que practicaste se queda contigo y la próxima se nota.'}</p>
 			<ul>
 				<li>Ataque <b>{BASE.ataque + v.p.practica.ataque}</b>{#if gano.ataque}<span> +{gano.ataque} practicando</span>{/if}</li>
 				<li>Aguante <b>{BASE.aguante + v.p.practica.aguante}</b>{#if gano.aguante}<span> +{gano.aguante} practicando</span>{/if}</li>
@@ -117,7 +154,7 @@
 				</div>
 				<div class="fila">
 					<button type="button" class="suave volver" onclick={() => combate.girar(false)}>Volver</button>
-					<button type="button" onclick={() => combate.quedar(null)}>Hacia la piedra{#if conTeclas}<kbd>Espacio</kbd>{/if}</button>
+					<button type="button" onclick={() => combate.quedar(null)}>{manada ? 'A la más cercana' : 'Hacia la piedra'}{#if conTeclas}<kbd>Espacio</kbd>{/if}</button>
 				</div>
 			{:else}
 			<div class="barra-hab">
@@ -132,7 +169,7 @@
 				<button type="button" class="suave" disabled={!mio || !v.p.accion} onclick={() => combate.ordenar({ t: 'cubrirse' })} title="Aguantas el doble y no te empujan hasta tu próximo turno"><Icono id="cubrirse" /><span>Cubrirse</span>{#if conTeclas}<kbd>{tecla('KeyQ')}</kbd>{/if}</button>
 				<button type="button" class="suave" disabled={!mio || !v.p.accion || !v.p.pan || yo.vida >= yo.vidaMax} onclick={() => combate.ordenar({ t: 'pan' })} title={`Pan del horno: +${PAN} de vida`}><Icono id="pan" /><span>Pan {v.p.pan}</span>{#if conTeclas}<kbd>{tecla('KeyE')}</kbd>{/if}</button>
 				<button type="button" class="suave" disabled={!mio || !v.p.accion || !v.p.pocion || yo.mana >= yo.manaMax} onclick={() => combate.ordenar({ t: 'pocion' })} title={`Poción de Nela: +${POCION} de maná`}><Icono id="pocion" /><span>Maná {v.p.pocion}</span>{#if conTeclas}<kbd>{tecla('KeyR')}</kbd>{/if}</button>
-				{#if elegida && v.previa}<button type="button" class="pegar" onclick={() => combate.elegir(elegida.id)}><b>−{v.previa.daño}</b><span>{elegida.nombre}</span>{#if conTeclas}<kbd>Espacio</kbd>{/if}</button>
+				{#if elegida && blanco}<button type="button" class="pegar" onclick={() => combate.elegir(elegida.id)}><b>−{blanco.daño}</b><span>{elegida.nombre}</span>{#if conTeclas}<kbd>Espacio</kbd>{/if}</button>
 				{:else}<button type="button" disabled={!mio} onclick={() => combate.girar()}><span>Terminar turno</span>{#if conTeclas}<kbd>Espacio</kbd>{/if}</button>{/if}
 			</div>
 			{/if}
@@ -155,6 +192,59 @@
 		position: absolute;
 		inset: 0;
 		overflow: hidden;
+	}
+	.pinta {
+		display: inline-block;
+		width: 10px;
+		height: 10px;
+		margin-right: 5px;
+		border: 1px solid #0c1c25;
+		border-radius: 50%;
+	}
+	.marcador .turnos {
+		grid-column: 1 / -1;
+		display: flex;
+		justify-content: center;
+		gap: 5px;
+	}
+	.turnos li {
+		flex: 0 1 38px;
+		min-width: 0;
+	}
+	.marcador .ficha {
+		position: relative;
+		display: grid;
+		place-items: center;
+		width: 100%;
+		min-height: 36px;
+		padding: 0 0 5px;
+		overflow: hidden;
+		background: #14303ce8;
+		border: 1.5px solid var(--tinte, #6cc465);
+		border-radius: 8px;
+		box-shadow: 0 2px 0 #0f2630;
+		color: #fff3d7;
+	}
+	.marcador .ficha.rival {
+		border-color: #e0604f;
+	}
+	.marcador .ficha.ahora {
+		background: #ffdb8b;
+		color: #302738;
+	}
+	.marcador .ficha.apunta {
+		box-shadow: 0 0 0 2.5px #ffdb8b;
+	}
+	.ficha i {
+		position: absolute;
+		left: 0;
+		bottom: 0;
+		height: 4px;
+		background: var(--tinte, #6cc465);
+		transition: width 0.3s;
+	}
+	.ficha.rival i {
+		background: #e0604f;
 	}
 	.pregunta {
 		margin: 0;
@@ -301,7 +391,7 @@
 	}
 	.letrero {
 		position: absolute;
-		top: max(84px, 11%);
+		top: max(118px, 15%);
 		left: 0;
 		right: 0;
 		margin: 0;
@@ -387,33 +477,6 @@
 			opacity: 0;
 			transform: translateY(-42px);
 		}
-	}
-	.previa {
-		position: absolute;
-		translate: -50% calc(-100% - 24px);
-		display: grid;
-		justify-items: center;
-		gap: 2px;
-		padding: 5px 9px;
-		background: #14303cf2;
-		border: 1px solid #ffdb8b;
-		border-radius: 9px;
-		white-space: nowrap;
-	}
-	.previa small.lado {
-		color: #ffb52e;
-	}
-	.previa small.espalda {
-		color: #ff8a52;
-	}
-	.previa b {
-		font: 800 21px/1 system-ui, sans-serif;
-		color: #ffd23f;
-	}
-	.previa small {
-		padding: 0;
-		background: none;
-		color: #fff3d7;
 	}
 	.mando {
 		position: absolute;

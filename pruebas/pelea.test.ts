@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { alcance, aguanta, BASE, conFlanco, empezar, flanco, FLANCO, franja, habilidad, HABILIDADES, ordenar, PASOS, piedraDe, previa, ser, seVen, tiene, type Orden, type Pelea, type Ser, type Suceso } from '../src/nucleo/pelea';
+import { alcance, aguanta, alcanza, ANDAR, BASE, conFlanco, empezar, enPie, ESCUADRON, ESCUADRON_JEFE, flanco, FLANCO, franja, habilidad, HABILIDADES, lejos, manadaDe, manadaPara, ordenar, ordenDe, PASOS, piedraDe, previa, quien, rivalDe, ser, seVen, tiene, type Orden, type Pelea, type Ser, type Suceso } from '../src/nucleo/pelea';
 import { crearCampo } from '../src/pueblo3d/campo';
 import { crearCombate } from '../src/pueblo3d/combate';
 import { crearPueblo, PENAS } from '../src/pueblo3d/trazado';
@@ -201,11 +201,12 @@ test('la sesión de pelea: apunta, confirma, corre el reloj, guarda la práctica
 	const cuenta: Suceso[] = [];
 	const escena = { abrir() {}, cerrar() {}, marcar() {}, marcarDedo() {}, mirar() {}, escoger() {}, gastar() {}, contando: false, contar: (s: unknown[], f: () => void) => (cuenta.push(...(s as Suceso[])), f()) };
 	let cerro: unknown = null;
-	const hacer = () => crearCombate({ campo: c, escena, almacen, pantalla: () => ({ x: 0, y: 0 }), sobre: () => null, alComer() {}, alGanar() {}, alCerrar: (a) => (cerro = a) });
+	const hacer = () => crearCombate({ escena, almacen, pantalla: () => ({ x: 0, y: 0 }), sobre: () => null, alComer() {}, alGanar() {}, alCerrar: (p) => (cerro = p) });
 	const k = hacer();
-	k.abrir({ yo: [38, 8], piedra: [39, 8], pan: 0, victorias: 0 });
+	const entrada = { campo: c, grupo: [{ id: 'yo', nombre: 'Tú', en: [38, 8] as [number, number] }], rivales: [{ clase: 'piedra' as const, en: [39, 8] as [number, number] }], pan: 0, victorias: 0 };
+	k.abrir(entrada);
 	k.elegir('tajo');
-	expect(k.vista!.previa!.daño).toBe(14);
+	expect(k.vista!.previas[0].daño).toBe(14);
 	k.elegir('tajo');
 	expect(k.vista!.p.accion).toBe(false);
 	expect(JSON.parse(datos.get('aevora.practica')!).ataque).toBe(1);
@@ -221,7 +222,127 @@ test('la sesión de pelea: apunta, confirma, corre el reloj, guarda la práctica
 	expect(cerro).not.toBeNull();
 	const otra = hacer();
 	expect(otra.practica.ataque).toBe(k.practica.ataque);
-	otra.abrir({ yo: [38, 8], piedra: [39, 8], pan: 0, victorias: 0 });
+	otra.abrir(entrada);
 	expect(otra.vista!.orden[1]).toBe('flecha');
 	expect(HABILIDADES.length).toBe(6);
+});
+
+// --- Varios por bando y la manada del campo de flores ----------------------------------------------------
+const prado = crearCampo(mapa, 'flores');
+const PUESTOS: [number, number][] = [[116, 30], [118, 30], [117, 32], [115, 32], [119, 32], [114, 30], [118, 33], [116, 33]];
+const ENTRAN: [number, number][] = [[117, 26], [115, 26], [119, 26], [116, 25], [118, 25], [117, 25]];
+const contra = (n: number, practica = cero, pan = 0) => empezar({ grupo: ENTRAN.slice(0, n).map((en, i) => ({ id: i ? `yo-${i + 1}` : 'yo', nombre: '', en, practica })), rivales: manadaPara(n).map((clase, i) => ({ clase, en: PUESTOS[i] })), pan, victorias: 0 });
+const poner = (p: Pelea, id: string, q: Partial<Ser>) => void Object.assign(ser(p, id), q);
+/** Cada personaje se acerca al más cercano y le da lo que más le duela de lo que alcanza. */
+function jugar(p: Pelea, tope = 400) {
+	for (let i = 0; i < tope && !p.fin; i++) {
+		const yo = quien(p);
+		const golpes = enPie(p, 1).flatMap((r) => HABILIDADES.filter((h) => h.mana <= yo.mana && alcanza(prado, p, yo, h, [r.x, r.y])).map((h) => ({ h, r, d: previa(prado, p, yo, r, h).daño - h.mana })));
+		const g = p.accion && golpes.sort((a, b) => b.d - a.d)[0];
+		let s = g ? ordenar(prado, p, usar(g.h.id, [g.r.x, g.r.y])) : { p, sucesos: [] };
+		if (!s.sucesos.length && p.accion) {
+			const r = rivalDe(p, yo);
+			const m = [...alcance(prado, p, yo, p.pasos).values()].sort((a, b) => lejos(a, r) - lejos(b, r) || a.costo - b.costo)[0];
+			s = ordenar(prado, p, { t: 'mover', a: [m.x, m.y] });
+		}
+		p = s.sucesos.length ? s.p : ordenar(prado, p, fin).p;
+		const vivos = p.seres.filter((q) => q.vida > 0).map((q) => `${q.x},${q.y}`);
+		expect(new Set(vivos).size).toBe(vivos.length);
+		for (const q of p.seres) if (q.vida > 0) expect(prado.nivel(q.x, q.y)).not.toBeNull();
+	}
+	return p;
+}
+test('el escuadrón es de seis, y de doce contra jefes; la manada se ajusta a cuántos entran', () => {
+	expect([ESCUADRON, ESCUADRON_JEFE]).toEqual([6, 12]);
+	expect([1, 2, 3, 6, 9].map((n) => manadaPara(n).length)).toEqual([3, 4, 5, 8, 8]);
+	for (const n of [1, 2, 3, 6]) expect(new Set(manadaPara(n))).toEqual(new Set(['tortuga', 'polilla']));
+	expect(manadaDe('tortuga', cero, 3).vidaMax).toBeGreaterThan(manadaDe('tortuga', cero).vidaMax);
+	// Practicar siempre se nota: la manada sube menos que tú.
+	const mucho = manadaDe('tortuga', { ataque: 40, aguante: 40 });
+	const antes = manadaDe('tortuga', cero);
+	expect(mucho.aguante - antes.aguante).toBeLessThan(40);
+	expect(mucho.ataque - antes.ataque).toBeLessThan(40);
+});
+test('los turnos se alternan por lados, y quien cayó no juega', () => {
+	expect(ordenDe(['a'], ['1', '2', '3'])).toEqual(['a', '1', '2', '3']);
+	expect(ordenDe(['a', 'b', 'c'], ['1', '2', '3', '4', '5'])).toEqual(['a', '1', 'b', '2', '3', 'c', '4', '5']);
+	const p = contra(2);
+	poner(p, 'tortuga-1', { vida: 0 });
+	const r = ordenar(prado, p, fin);
+	expect(r.sucesos.filter((s) => s.t === 'turno').map((s) => (s as { de: string }).de)).toEqual(['tortuga-2', 'yo-2']);
+	expect(r.p.turno).toBe(1);
+	expect(ordenar(prado, r.p, fin).p.turno).toBe(2);
+});
+test('con flechas, los cuerpos tapan; la chispa pasa por encima', () => {
+	const p = contra(1);
+	poner(p, 'yo', { x: 117, y: 28 });
+	poner(p, 'tortuga-1', { x: 117, y: 30 });
+	poner(p, 'polilla-1', { x: 117, y: 31 });
+	expect(alcanza(prado, p, ser(p, 'yo'), habilidad('flecha'), [117, 30])).toBe(true);
+	expect(alcanza(prado, p, ser(p, 'yo'), habilidad('flecha'), [117, 31])).toBe(false);
+	expect(alcanza(prado, p, ser(p, 'yo'), habilidad('chispa'), [117, 31])).toBe(true);
+});
+test('empujar a una contra otra les duele a las dos', () => {
+	const p = contra(1);
+	poner(p, 'yo', { x: 117, y: 28 });
+	poner(p, 'tortuga-1', { x: 117, y: 29 });
+	poner(p, 'tortuga-2', { x: 117, y: 30 });
+	const r = ordenar(prado, p, usar('embestida', [117, 29]));
+	expect(r.sucesos.find((s) => s.t === 'empuje')).toMatchObject({ choque: true, contra: 'tortuga-2' });
+	expect(r.sucesos.find((s) => s.t === 'golpe' && s.con === 'choque')).toMatchObject({ a: 'tortuga-2' });
+	expect(ser(r.p, 'tortuga-2').vida).toBeLessThan(ser(p, 'tortuga-2').vida);
+});
+test('dos papeles: la tortuga se acerca y muerde, la polilla se queda lejos y quita un paso', () => {
+	const p = contra(1);
+	poner(p, 'yo', { x: 117, y: 28 });
+	poner(p, 'tortuga-1', { x: 117, y: 30 });
+	const r = ordenar(prado, p, fin);
+	const muerde = r.sucesos.find((s) => s.t === 'golpe' && s.con === 'mordida');
+	expect(muerde).toBeDefined();
+	const [yo, m] = [ser(r.p, 'yo'), ser(r.p, 'polilla-1')];
+	expect(lejos(yo, m)).toBeGreaterThanOrEqual(2);
+	expect(r.sucesos.some((s) => s.t === 'golpe' && s.con === 'polen')).toBe(true);
+	expect(r.p.pasos).toBe(PASOS - 1);
+	expect(tiene(ser(ordenar(prado, r.p, { t: 'retirarse' }).p, 'yo'), 'polen')).toBe(true);
+	for (const s of r.sucesos) if (s.t === 'mover') expect(s.ruta.length - 1).toBeLessThanOrEqual(ANDAR.tortuga);
+	// Malherida, se guarda una sola vez.
+	const q = contra(1);
+	poner(q, 'tortuga-1', { vida: 5 });
+	const uno = ordenar(prado, q, fin).p;
+	expect(tiene(ser(uno, 'tortuga-1'), 'cubierto')).toBe(true);
+	expect(tiene(ser(ordenar(prado, uno, fin).p, 'tortuga-1'), 'cubierto')).toBe(false);
+});
+test('recibir entrena una vez por ronda, y solo si dolió', () => {
+	const p = contra(1);
+	for (const [id, x, y] of [['tortuga-1', 116, 26], ['tortuga-2', 118, 26]] as const) poner(p, id, { x, y });
+	const r = ordenar(prado, p, fin);
+	expect(r.sucesos.filter((s) => s.t === 'golpe').length).toBeGreaterThan(1);
+	expect(r.p.practica.aguante).toBe(1);
+	const q = structuredClone(p);
+	poner(q, 'yo', { aguante: 99 });
+	expect(ordenar(prado, q, fin).p.practica.aguante).toBe(0);
+});
+test('la manada se gana con un solo personaje, y también con dos, tres y seis; quedarse quieto pierde', () => {
+	for (const n of [1, 2, 3, 6]) {
+		const p = jugar(contra(n));
+		expect(p.fin).toBe('gana');
+		expect(p.turno).toBeGreaterThanOrEqual(3);
+		expect(p.turno).toBeLessThanOrEqual(10);
+	}
+	let p = contra(1);
+	for (let i = 0; i < 30 && !p.fin; i++) p = ordenar(prado, p, fin).p;
+	expect(p.fin).toBe('pierde');
+});
+test('en escuadrón, si cae uno siguen los demás y solo se guarda tu práctica', () => {
+	const p = contra(2);
+	poner(p, 'yo', { x: 117, y: 28, vida: 1, mira: [0, 1] });
+	poner(p, 'tortuga-1', { x: 117, y: 29 });
+	const r = ordenar(prado, p, fin);
+	expect(tipos(r.sucesos)).toContain('cae');
+	expect(r.p.fin).toBeNull();
+	expect(r.p.de).toBe('yo-2');
+	poner(r.p, 'tortuga-1', { x: ser(r.p, 'yo-2').x + 1, y: ser(r.p, 'yo-2').y });
+	const s = ordenar(prado, r.p, usar('tajo', [ser(r.p, 'tortuga-1').x, ser(r.p, 'tortuga-1').y]));
+	expect(s.sucesos.find((q) => q.t === 'practica')).toMatchObject({ id: 'yo-2' });
+	expect(s.p.practica).toEqual(r.p.practica);
 });
