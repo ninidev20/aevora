@@ -86,11 +86,6 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 	}, antes);
 	const visto = await f.evaluate(() => { const m = window.muestra; const q = m.pantallaDe(m.yo.x, m.yo.y, 1); return document.elementFromPoint(q.x, q.y)?.id; });
 	prueba('la tarjeta no tapa al personaje', visto === 'pueblo');
-	if (nombre === '320') {
-		await boton('Más lugares');
-		await dentro('más lugares');
-		await foto(p, '320-lugares');
-	}
 	const q = await f.evaluate(([x, y]) => window.muestra.pantallaDe(x + 0.5, y + 0.5), meta);
 	await tocar(q.x, q.y);
 	await p.waitForTimeout(350);
@@ -179,6 +174,12 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 		await dentro('traje');
 		await foto(p, `${nombre}-traje`);
 		await boton('Traje');
+	}
+	if (nombre === '320') {
+		await f.click('nav button:has-text("Ir a")');
+		await boton('Más lugares');
+		await dentro('más lugares');
+		await foto(p, '320-lugares');
 	}
 	await f.click('nav button:has-text("Diario")');
 	await dentro('diario');

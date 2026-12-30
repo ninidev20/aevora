@@ -54,7 +54,7 @@ export function crearVida(escena, cosas) {
 	const charco = new T.CircleGeometry(1, 24);
 	charco.setAttribute('color', new T.BufferAttribute(new Float32Array(charco.attributes.position.count * 3).map((_, i) => (i < 3 ? 1 : 0)), 3));
 	const luz = lote(faroles.length, charco, 0xffffff, 0.5, { blending: T.AdditiveBlending, vertexColors: true });
-	const halo = lote(faroles.length, bola, 0xffffff, 0.22, { blending: T.AdditiveBlending });
+	const halo = lote(faroles.length, bola, 0xffffff, 0.14, { blending: T.AdditiveBlending });
 	faroles.forEach((f, i) => {
 		poner(luz, i, f.p.x, f.suelo + 0.05, f.p.z, 3, 3, 1, 0, 0, -PI / 2);
 		poner(halo, i, f.p.x, f.p.y, f.p.z, 1.1);

@@ -317,7 +317,7 @@ const adentro = {
  * puede ver: caras metidas dentro de otra forma y caras que miran muy hacia abajo. El dibujo no
  * cambia y pesa menos de la mitad.
  */
-export function fundir(partes, escala = 1) {
+export function fundir(partes, escala = 1, luces = []) {
 	const pos = [];
 	const colores = [];
 	const a = new T.Vector3();
@@ -334,7 +334,9 @@ export function fundir(partes, escala = 1) {
 	for (const m of partes) {
 		const arr = m.geometry.attributes.position;
 		const idx = m.geometry.index;
-		const color = m.material.color;
+		const color = m.material.color.clone();
+		// Vidrios que alumbran al ocaso: el color va corrido en 2 y la escena lo reconoce (LUZ).
+		if (luces.includes(color.getHex())) color.addScalar(LUZ);
 		const otras = partes.filter((o) => o !== m && adentro[o.geometry.type] && o.userData.bola.intersectsSphere(m.userData.bola));
 		const total = idx?.count ?? arr.count;
 		for (let i = 0; i < total; i += 3) {
@@ -358,6 +360,10 @@ export function fundir(partes, escala = 1) {
 	g.setAttribute('color', new T.Float32BufferAttribute(colores, 3));
 	return g;
 }
+export const LUZ = 2;
+/** Qué vidrios se encienden: las ventanas de las casas y los faroles. */
+const VENTANA = [0xffcc64];
+const FAROL = [0xffb521, 0x36c4c5, 0xff7567];
 const hechos = new Map();
 const BOLA = { 6: new T.SphereGeometry(0.52, 8, 6), 0: new T.OctahedronGeometry(0.6, 0) };
 /** La malla de un modelo quieto, ya a escala del mapa. Los que acaban en «-lejos» van más simples. */
@@ -368,20 +374,20 @@ export function malla(id) {
 		const partes = armarla().children;
 		// En los árboles del fondo y en las florecitas cada bola ocupa pocos píxeles.
 		if (lejos || id.startsWith('flor-')) for (const m of partes) if (m.geometry.type === 'SphereGeometry') m.geometry = BOLA[lejos ? 6 : 0];
-		hechos.set(id, fundir(partes, escala * K));
+		hechos.set(id, fundir(partes, escala * K, /^(casa|tienda|panaderia)/.test(id) ? VENTANA : /^farol/.test(id) ? FAROL : []));
 	}
 	return hechos.get(id);
 }
 export const seMece = (id) => !!MODELOS[id.replace('-lejos', '')][2];
 
 /** Un modelo con partes que se mueven: [[nombre, formas, eje], …]. */
-function articulado(partes, escala) {
+function articulado(partes, escala, luces) {
 	const raiz = new T.Group();
 	for (const [nombre, formas, [x, y, z]] of partes) {
 		const g = new T.Group();
 		g.name = nombre;
 		g.position.set(x * escala, y * escala, z * escala);
-		const geo = fundir(formas, escala);
+		const geo = fundir(formas, escala, luces);
 		geo.translate(-x * escala, -y * escala, -z * escala);
 		const m = new T.Mesh(geo);
 		g.add(m);
@@ -422,5 +428,5 @@ export function criatura(v) {
 export function molino() {
 	const l = [...make(2, 2).children];
 	const aspas = l.splice(-24);
-	return articulado([['cuerpo', l, [0, 0, 0]], ['aspas', aspas, [0, 2.409, 1.418]]], 1.36 * K);
+	return articulado([['cuerpo', l, [0, 0, 0]], ['aspas', aspas, [0, 2.409, 1.418]]], 1.36 * K, VENTANA);
 }

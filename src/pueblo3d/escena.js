@@ -3,7 +3,7 @@
 // por un número entero, así que todos los píxeles miden lo mismo y se pinta lo mínimo.
 import * as T from 'three';
 import { crearVecinos, Viajero } from './gente.js';
-import { K, malla, molino, seMece } from './piezas.js';
+import { K, LUZ, malla, molino, seMece } from './piezas.js';
 import { MOLINO, RUEDA } from './mundo.js';
 import { altura, CLARO, HONDO, TERRAZA } from './trazado.ts';
 import { crearVida } from './vida.js';
@@ -49,6 +49,18 @@ export function crearEscena(lienzo, mundo) {
 	// --- Materiales -------------------------------------------------------------------------------
 	const plano = new T.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: T.DoubleSide });
 	const hojas = plano.clone();
+	/** Al ocaso alumbran las ventanas y los faroles (de día son un vidrio más). */
+	const prendido = { value: 0 };
+	const alumbra = (sh) => {
+		sh.uniforms.prendido = prendido;
+		sh.fragmentShader = 'uniform float prendido;\n' + sh.fragmentShader
+			.replace('#include <color_fragment>', `vec3 propio = vColor.rgb;
+float vidrio = step(${(LUZ - 0.05).toFixed(2)}, propio.g);
+propio -= vidrio * ${LUZ.toFixed(1)};
+diffuseColor.rgb *= propio;`)
+			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vidrio * prendido * propio * .8;');
+	};
+	plano.onBeforeCompile = alumbra;
 	const reloj = { value: 0 };
 	hojas.onBeforeCompile = (sh) => {
 		sh.uniforms.reloj = reloj;
@@ -255,6 +267,7 @@ void main(){
 			if (!si && !v) continue;
 			if (!v) {
 				const material = plano.clone();
+				material.onBeforeCompile = alumbra;
 				Object.assign(material, { transparent: true, depthWrite: false, depthFunc: T.EqualDepth, forceSinglePass: true });
 				const l = o.mallas ?? [new T.Mesh(malla(o.id))];
 				if (!o.mallas) {
@@ -315,7 +328,7 @@ void main(){
 	const haciaSol = new T.Vector3();
 	function iluminar(ocaso) {
 		est.ocaso = ocaso;
-		u.ocaso.value = ocaso ? 1 : 0;
+		u.ocaso.value = prendido.value = ocaso ? 1 : 0;
 		haciaSol.set(...(ocaso ? [-12, 7, 8] : [-6, 12, 10])).normalize();
 		sol.color.set(ocaso ? 0xffa050 : 0xffebcb);
 		sol.intensity = ocaso ? 3.1 : 2.05;
