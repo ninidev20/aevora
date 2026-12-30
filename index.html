@@ -4,48 +4,12 @@
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="theme-color" content="#1d2a33" />
-		<meta name="description" content="Aevora, arco 01: prototipo del mapa. Camina por el pueblo del molino, el mercado, la biblioteca, el faro y la aldea del norte." />
-		<title>Aevora · arco 01 (prototipo)</title>
-		<style>
-			#interfaz[hidden] { display: none !important; }
-			* { box-sizing: border-box; }
-			html, body { margin: 0; height: 100%; overflow: hidden; background: #1d2a33; color: #fff4d6; font: 15px/1.3 system-ui, sans-serif; }
-			#juego { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; cursor: pointer; }
-			header { position: fixed; top: max(8px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 8px; align-items: flex-start; pointer-events: none; }
-			.titulo { background: rgba(20, 28, 34, 0.78); border-radius: 10px; padding: 6px 10px; }
-			.titulo b { display: block; font-size: 16px; letter-spacing: 0.02em; }
-			.titulo span { font-size: 12px; opacity: 0.8; }
-			#posicion { font-variant-numeric: tabular-nums; }
-			#avatar { display: flex; gap: 4px; margin-top: 6px; pointer-events: auto; }
-			#avatar button { min-height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid rgba(127, 245, 228, 0.55); background: rgba(20, 28, 34, 0.9); color: #fff4d6; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-			#avatar button[aria-pressed='true'] { background: #7ff5e4; color: #14202a; border-color: #7ff5e4; }
-			#avatar button.fallo { border-style: dashed; opacity: 0.75; }
-			#mini { margin-left: auto; width: 160px; height: 88px; pointer-events: auto; cursor: pointer; }
-			nav { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 10px max(10px, env(safe-area-inset-bottom)); display: flex; gap: 6px; overflow-x: auto; background: linear-gradient(transparent, rgba(20, 28, 34, 0.85) 40%); scrollbar-width: none; }
-			nav::-webkit-scrollbar { display: none; }
-			nav span { align-self: center; font-size: 13px; opacity: 0.8; white-space: nowrap; }
-			nav button { flex: none; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid rgba(242, 193, 78, 0.6); background: rgba(20, 28, 34, 0.9); color: #fff4d6; font: inherit; font-weight: 600; cursor: pointer; }
-			nav button:active { background: #f2c14e; color: #1d2a33; }
-			nav button.prueba { border-color: rgba(127, 245, 228, 0.7); }
-			nav button.prueba[aria-pressed='true'] { background: #7ff5e4; color: #14202a; }
-			noscript { position: fixed; inset: 40% 10% auto; text-align: center; }
-		</style>
-		<script type="module" src="/src/juego/main.ts"></script>
+		<meta name="description" content="Aevora · Explora Ribera en 3D, investiga el molino y aprende magia." />
+		<title>Aevora · Ribera</title>
+		<script type="module" src="/src/inicio.ts"></script>
 	</head>
 	<body>
-		<canvas id="juego" aria-label="Mapa de Aevora. Toca una casilla para caminar hasta ella."></canvas>
-		<header>
-			<div class="titulo">
-				<b>Aevora</b><span><span id="donde">Arco 01 · prototipo</span> · <span id="posicion">–</span></span>
-				<div id="avatar" role="group" aria-label="Avatar">
-					<button type="button" data-avatar="viajero" aria-pressed="true">Viajero</button>
-					<button type="button" data-avatar="base-b" aria-pressed="false">Base B</button>
-				</div>
-			</div>
-			<canvas id="mini" aria-label="Minimapa. Tócalo para caminar hasta ese punto."></canvas>
-		</header>
-		<nav aria-label="Caminar hasta"><button type="button" id="zona" class="prueba" aria-pressed="false">Zona: fuente → claro</button><button type="button" id="casillas" class="prueba" aria-pressed="false" hidden>Casillas</button><button type="button" id="plaza" class="prueba" aria-pressed="false" hidden>Ver plaza anterior</button><span>Ir a</span><div id="lugares" style="display: contents"></div></nav>
-		<div id="interfaz"></div>
+		<div id="juego"></div>
 		<noscript>Aevora necesita JavaScript para caminar por el mapa.</noscript>
 	</body>
 </html>

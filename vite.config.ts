@@ -49,14 +49,14 @@ function bajoLaRuta(): Plugin {
 	};
 }
 
-// En `vite dev` no hace falta el Worker: Vite sirve /aevora/ tal cual. Svelte solo se usa en la
-// interfaz (src/interfaz/), que se carga después del primer cuadro.
+// En `vite dev` no hace falta el Worker: Vite sirve /aevora/ tal cual. Svelte monta la
+// raíz de Ribera. El arte se construye en código.
 export default defineConfig(({ command }) => {
 	const cerrada = EN_PAUSA && command === 'build' && !process.env.AEVORA_JUEGO;
 	return {
 		base: `/${BASE}/`,
-		// En pausa no se publica ningún archivo del juego.
-		publicDir: cerrada ? false : 'public',
+		// Ribera genera los modelos en código. Excluir las hojas del antiguo mapa.
+		publicDir: false,
 		plugins: command === 'build' ? [svelte(), cloudflare(), bajoLaRuta(), cerrada && pausa] : [svelte()],
 		build: {
 			target: 'es2022',
