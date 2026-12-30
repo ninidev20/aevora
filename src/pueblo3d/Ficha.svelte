@@ -59,6 +59,7 @@
 	}
 	.caja {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 9px;
 		width: min(420px, 100%);
 		max-height: 100%;
@@ -129,6 +130,12 @@
 	li button {
 		width: 44px;
 		padding: 0;
+	}
+	li .suave {
+		background: #1d4150;
+		border-color: #f1d7a866;
+		box-shadow: 0 3px 0 #0f2630;
+		color: #fff3d7;
 	}
 	li button:disabled {
 		opacity: 0.4;

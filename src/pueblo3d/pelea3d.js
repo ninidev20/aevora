@@ -48,10 +48,10 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 	};
 	const capas = {
 		red: capa(marco(0.05, 0.47), 0x2b2740, 0.34, 0.03),
-		mover: capa(lleno, 0x54e0d2, 0.36, 0.04),
-		alcance: capa(lleno, 0xffd86b, 0.26, 0.045),
-		peligro: capa(lleno, 0xf0503c, 0.42, 0.05),
-		filo: capa(marco(0.09, 0.45), 0xff7a5c, 0.95, 0.055),
+		mover: capa(lleno, 0x14d8c6, 0.58, 0.04),
+		alcance: capa(lleno, 0xffd23f, 0.42, 0.045),
+		peligro: capa(lleno, 0xff2a1c, 0.5, 0.05),
+		filo: capa(marco(0.1, 0.46), 0xc81e14, 1, 0.055),
 		blanco: capa(marco(0.11, 0.47), 0xffd23f, 1, 0.07),
 		ruta: capa(new T.PlaneGeometry(0.26, 0.26).rotateX(-PI / 2), 0xfff6e0, 0.9, 0.065),
 		dedo: capa(marco(0.07, 0.47), 0xffffff, 0.95, 0.075)
@@ -197,7 +197,7 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 	const sacudir = (f) => (camara.sacude = max(camara.sacude, reducido ? 0 : f));
 	const mirarA = (a, b, cerca = 0.07) => {
 		camara.foco = b ? [(a.x + b.x) / 2, (a.y + b.y) / 2] : [a.x, a.y];
-		camara.cerca = reducido ? 0 : cerca;
+		camara.cerca = reducido ? 0 : cerca * 3.4;
 	};
 	const soltarCamara = () => {
 		camara.foco = null;
@@ -225,7 +225,7 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 		a.brillo = 0.11;
 		pausa = reducido ? 0.03 : fuerte ? 0.13 : 0.085;
 		sacudir(fuerte ? 0.34 : mia ? 0.26 : 0.17);
-		camara.golpe = reducido ? 0 : fuerte ? 0.07 : 0.035;
+		camara.golpe = reducido ? 0 : fuerte ? 0.12 : 0.06;
 		vibrar(fuerte ? 45 : 22);
 		sonar(cubierto ? 'escudo' : mia ? 'dolor' : /flecha/.test(con) ? 'clavada' : /chispa|deshilar/.test(con) ? 'zas' : 'tajo');
 		if (fuerte) sonar('fuerte');
@@ -787,7 +787,7 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 				m.rotation.y = t * 1.8 + i;
 			});
 			const late = 0.5 + 0.5 * sin(t * 6);
-			capas.peligro.material.opacity = 0.3 + 0.24 * late;
+			capas.peligro.material.opacity = 0.42 + 0.26 * late;
 			capas.blanco.material.opacity = 0.65 + 0.35 * late;
 			// Cámara.
 			camara.sacude = max(0, camara.sacude - dt * 1.7);

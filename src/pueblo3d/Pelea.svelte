@@ -13,6 +13,7 @@
 	const habs = $derived(v.orden.map(habilidad));
 	const ESTADOS: Record<string, string> = { cubierto: 'En guardia', aturdida: 'Aturdida', conjurando: 'Conjura', cristal: 'Piel de cristal', furia: 'Furiosa' };
 	const consejo = $derived.by(() => {
+		if (!mio) return '';
 		if (v.aviso) return v.aviso;
 		if (elegida) return elegida.texto;
 		const t = v.p.intento;
@@ -66,19 +67,20 @@
 			<h2 id="fin">{v.fin === 'gana' ? '¡Le ganaste a la piedra!' : 'Te quedaste sin aliento'}</h2>
 			<p>{v.fin === 'gana' ? 'Se sienta a descansar. La próxima vez va a estar más fuerte.' : 'No pierdes nada. Lo que practicaste se queda contigo y la próxima se nota.'}</p>
 			<ul>
-				<li>Ataque <b>{BASE.ataque + v.entro.ataque} → {BASE.ataque + v.p.practica.ataque}</b> <span>+{gano.ataque}</span></li>
-				<li>Aguante <b>{BASE.aguante + v.entro.aguante} → {BASE.aguante + v.p.practica.aguante}</b> <span>+{gano.aguante}</span></li>
+				<li>Ataque <b>{BASE.ataque + v.p.practica.ataque}</b>{#if gano.ataque}<span> +{gano.ataque} practicando</span>{/if}</li>
+				<li>Aguante <b>{BASE.aguante + v.p.practica.aguante}</b>{#if gano.aguante}<span> +{gano.aguante} practicando</span>{/if}</li>
 			</ul>
-			<div class="fila"><button type="button" onclick={otra}>Otra vez</button><button type="button" class="suave" onclick={() => combate.cerrar()}>Volver al sendero</button></div>
+			<div class="fila"><button type="button" onclick={otra}>Otra vez</button><button type="button" class="suave" onclick={() => combate.cerrar()}>Volver</button></div>
 		</section>
 	</div>
 {:else}
 	<div class="mando">
-		<p class="consejo" role="status">{consejo}</p>
+		<p class="consejo" role="status" hidden={!consejo}>{consejo}</p>
 		<div class={['caja', { espera: !mio }]}>
 			<div class="resumen">
 				<span class="pasos" aria-label={`${v.p.pasos} pasos`}>Pasos {#each { length: PASOS } as _, i (i)}<i class={{ hay: i < v.p.pasos }}></i>{/each}</span>
-				<span class={['accion', { hay: v.p.accion }]}>{v.p.accion ? 'Acción lista' : 'Acción usada'}</span>
+				<span class="pasos una" aria-label={v.p.accion ? 'Acción lista' : 'Acción usada'}>Acción <i class={{ hay: v.p.accion }}></i></span>
+				<button type="button" class="suave chico salir" onclick={() => combate.ordenar({ t: 'retirarse' })} disabled={v.ocupada}>Retirarse</button>
 				<button type="button" class="suave chico" onclick={callar} aria-label={mudo ? 'Poner sonido' : 'Quitar sonido'}><Icono id={mudo ? 'mudo' : 'sonido'} /></button>
 			</div>
 			<div class="barra-hab">
@@ -89,15 +91,12 @@
 					</button>
 				{/each}
 			</div>
-			<div class="fila cosas">
+			<div class="cosas">
 				<button type="button" class="suave" disabled={!mio || !v.p.accion} onclick={() => combate.ordenar({ t: 'cubrirse' })} title="Aguantas el doble y no te empujan hasta tu próximo turno"><Icono id="cubrirse" /><span>Cubrirse</span>{#if conTeclas}<kbd>{tecla('KeyQ')}</kbd>{/if}</button>
 				<button type="button" class="suave" disabled={!mio || !v.p.accion || !v.p.pan || yo.vida >= yo.vidaMax} onclick={() => combate.ordenar({ t: 'pan' })} title={`Pan del horno: +${PAN} de vida`}><Icono id="pan" /><span>Pan {v.p.pan}</span>{#if conTeclas}<kbd>{tecla('KeyE')}</kbd>{/if}</button>
 				<button type="button" class="suave" disabled={!mio || !v.p.accion || !v.p.pocion || yo.mana >= yo.manaMax} onclick={() => combate.ordenar({ t: 'pocion' })} title={`Poción de Nela: +${POCION} de maná`}><Icono id="pocion" /><span>Maná {v.p.pocion}</span>{#if conTeclas}<kbd>{tecla('KeyR')}</kbd>{/if}</button>
-			</div>
-			<div class="fila">
-				<button type="button" class="suave salir" onclick={() => combate.ordenar({ t: 'retirarse' })} disabled={v.ocupada}>Retirarse</button>
-				{#if elegida && v.previa}<button type="button" class="pegar" onclick={() => combate.elegir(elegida.id)}>{elegida.nombre}: −{v.previa.daño}{#if conTeclas}<kbd>Espacio</kbd>{/if}</button>
-				{:else}<button type="button" disabled={!mio} onclick={() => combate.ordenar({ t: 'terminar' })}>Terminar turno{#if conTeclas}<kbd>Espacio</kbd>{/if}</button>{/if}
+				{#if elegida && v.previa}<button type="button" class="pegar" onclick={() => combate.elegir(elegida.id)}><b>−{v.previa.daño}</b><span>{elegida.nombre}</span>{#if conTeclas}<kbd>Espacio</kbd>{/if}</button>
+				{:else}<button type="button" disabled={!mio} onclick={() => combate.ordenar({ t: 'terminar' })}><span>Terminar turno</span>{#if conTeclas}<kbd>Espacio</kbd>{/if}</button>{/if}
 			</div>
 		</div>
 	</div>
@@ -354,6 +353,7 @@
 	}
 	.caja {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 8px;
 		width: min(460px, 100%);
 		padding: 9px 10px 12px;
@@ -383,20 +383,23 @@
 	.pasos i.hay {
 		background: #54e0d2;
 	}
-	.accion {
-		opacity: 0.6;
+	.una i {
+		border-color: var(--acento);
+		border-radius: 50%;
 	}
-	.accion.hay {
-		color: var(--acento);
-		opacity: 1;
+	.una i.hay {
+		background: var(--acento);
 	}
 	.resumen .chico {
 		display: grid;
 		place-items: center;
-		width: 44px;
-		min-height: 34px;
+		min-width: 44px;
+		min-height: 38px;
+		padding: 0 8px;
+		font-size: 13px;
+	}
+	.resumen .salir {
 		margin-left: auto;
-		padding: 0;
 	}
 	.barra-hab {
 		display: grid;
@@ -415,17 +418,19 @@
 	}
 	.caja .hab {
 		display: flex;
+		flex-direction: column;
 		align-items: center;
-		gap: 5px;
-		min-height: 46px;
-		padding: 4px 7px;
+		justify-content: center;
+		gap: 1px;
+		min-height: 48px;
+		padding: 3px 4px;
 		border: 1px solid #f1d7a866;
 		border-left: 4px solid #ffb27a;
 		background: #1d4150;
 		box-shadow: 0 3px 0 #0f2630;
 		color: #fff3d7;
-		font-size: 13px;
-		text-align: left;
+		font-size: 12.5px;
+		line-height: 1.2;
 	}
 	.caja .hab.arco {
 		border-left-color: #a5dc7c;
@@ -470,13 +475,33 @@
 		min-width: 0;
 		padding: 0 8px;
 	}
-	.cosas button {
-		font-size: 13px;
+	.cosas {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.7fr);
+		gap: 6px;
 	}
-	.fila .salir {
-		flex: 0 0 auto;
-		padding: 0 12px;
-		font-size: 13px;
+	.cosas button {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 1px;
+		min-height: 50px;
+		padding: 3px 4px;
+		font-size: 12.5px;
+		line-height: 1.2;
+	}
+	.cosas button:last-child {
+		font-size: 14.5px;
+	}
+	.pegar b {
+		font: 800 19px/1 system-ui, sans-serif;
+	}
+	.caja .suave {
+		background: #1d4150;
+		border-color: #f1d7a866;
+		box-shadow: 0 3px 0 #0f2630;
+		color: #fff3d7;
 	}
 	.pegar {
 		background: #ff9a5c !important;
@@ -504,15 +529,28 @@
 		font-weight: 700;
 	}
 	@media (max-width: 340px) {
-		.caja .hab {
-			gap: 3px;
-			padding: 4px;
+		.resumen {
+			gap: 8px;
+			font-size: 12px;
+		}
+		.caja .hab,
+		.cosas button {
 			font-size: 12px;
 		}
 	}
 	@media (min-width: 900px) {
 		.mando .caja {
-			width: 520px;
+			width: 560px;
+		}
+		.caja .hab,
+		.cosas button {
+			flex-direction: row;
+			gap: 6px;
+			min-height: 42px;
+			padding: 3px 8px;
+		}
+		.caja .hab {
+			justify-content: flex-start;
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {

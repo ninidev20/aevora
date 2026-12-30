@@ -133,7 +133,7 @@ function ajustar() {
 	lienzo.style.width = `${(ancho * escala) / dpr}px`;
 	lienzo.style.height = `${(alto * escala) / dpr}px`;
 	// Peleando entra todo el campo de lado a lado.
-	mitad = combate.vista ? Math.max(6.7, (7.6 * ancho) / alto) * [1.3, 1.15, 1, 0.85, 0.7][nivelZoom] : Math.min(11.4, (11 * ancho) / alto) * ZOOMS[nivelZoom];
+	mitad = combate.vista ? Math.max(6.4, (7.6 * ancho) / alto) * [1.3, 1.15, 1, 0.85, 0.7][nivelZoom] : Math.min(11.4, (11 * ancho) / alto) * ZOOMS[nivelZoom];
 	tope = (mitad * alto) / ancho;
 	escena.medir(ancho, alto, mitad);
 }
@@ -156,7 +156,7 @@ function objetivo() {
 		const { foco } = escena.pelea.camara;
 		const abajo = encima.querySelector<HTMLElement>('.mando')?.offsetHeight ?? 0;
 		const k = Math.max(0, Math.min(0.5, (abajo - 76) / innerHeight)) * tope * FONDO;
-		const [x, y] = foco ? [38.5 + (foco[0] - 38.5) * 0.45, 9 + (foco[1] - 9) * 0.45] : [38.5, 9];
+		const [x, y] = foco ? [38.5 + (foco[0] - 38.5) * 0.8, 9 + (foco[1] - 9) * 0.8] : [38.5, 9];
 		return { x: x + paneo.x + S * k, y: y + paneo.y + C * k, h: TERRAZA + 0.9 };
 	}
 	// Con una tarjeta abierta, quien juega queda en el centro de lo que se ve libre.
@@ -280,7 +280,9 @@ const DIR: Record<string, [number, number]> = { ArrowUp: [-1, -1], KeyW: [-1, -1
 const PASO: Record<string, [number, number]> = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
 function teclaDePelea(ev: KeyboardEvent) {
 	const v = combate.vista;
-	if (!v || v.fin || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+	// Con una ficha abierta, o con un botón elegido con Tab, el teclado es de la interfaz.
+	if (!v || v.fin || ev.ctrlKey || ev.metaKey || ev.altKey || encima.querySelector('[role=dialog]')) return false;
+	if (ev.code === 'Space' && document.activeElement?.matches('button:focus-visible')) return false;
 	const n = /^(?:Digit|Numpad)([1-6])$/.exec(ev.code);
 	if (PASO[ev.code]) combate.paso(...PASO[ev.code]);
 	else if (n) combate.elegir(v.orden[Number(n[1]) - 1]);
@@ -327,8 +329,11 @@ const medidas = { primerCuadro: 0, completo: 0, cuadros: 0, ms: 0 };
 const ALTOS: Record<string, number> = { nela: 2.75, galo: 2.75, horno: 3.1 };
 let antes = performance.now();
 let t = 0;
+/** Para fotografiar un instante en las pruebas. */
+const pausa = { quieto: false };
 function cuadro(ahora: number) {
 	requestAnimationFrame(cuadro);
+	if (pausa.quieto) return void (antes = ahora);
 	const moviendo = yo.estado === 'caminando' || dedos.size > 0 || !!combate.vista;
 	// Quieto basta con 30 cuadros por segundo: menos calor y más batería.
 	if (medidas.completo && !moviendo && ahora - antes < 30) return;
@@ -388,6 +393,7 @@ mount(Pueblo, { target: encima, props: { sesion, zoom, mini, irEnMini, vestir, c
 	vecinos: escena.vecinos,
 	zoom: () => nivelZoom,
 	pantallaDe,
+	pausa,
 	combate,
 	campo,
 	pelear,

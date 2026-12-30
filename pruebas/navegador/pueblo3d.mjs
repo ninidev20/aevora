@@ -78,6 +78,13 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 	const forzar = (q) => f.evaluate((q) => { const c = window.muestra.combate; const p = c.vista.p; for (const [k, v] of Object.entries(q.seres ?? {})) Object.assign(p.seres.find((s) => s.id === k), v); if ('intento' in q) p.intento = q.intento; c.elegir('tajo'); c.elegir(null); }, q);
 	const enCampo = (x, y, alto = 0) => f.evaluate(([x, y, a]) => { const m = window.muestra; const c = m.campo.nivel(x, y) ?? 0; return m.pantallaDe(x + 0.5, y + 0.5, a + c * 0.72); }, [x, y, alto]);
 	const cerrojo = async (sel) => { await f.click(sel); await p.waitForTimeout(120); };
+	/** Congela el dibujo justo en el golpe y le toma la foto. */
+	const instante = async (n, desde = 0.12) => {
+		await f.evaluate((d) => new Promise((ya) => { const fin = performance.now() + 9000; const ver = () => (window.muestra.escena.pelea.camara.sacude > d || performance.now() > fin ? ((window.muestra.pausa.quieto = true), ya()) : requestAnimationFrame(ver)); ver(); }), desde);
+		await p.waitForTimeout(60);
+		await foto(p, `${nombre}-${n}`);
+		await f.evaluate(() => (window.muestra.pausa.quieto = false));
+	};
 	async function probarPelea() {
 		await ir('arco_pueblo');
 		await boton('Observar');
@@ -104,7 +111,15 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 		v = await vista();
 		prueba(movil ? 'tocar una casilla mueve y gasta pasos' : 'la tecla de arriba mueve una casilla', String([ser(v, 'yo').x, ser(v, 'yo').y]) === String(a) && v.p.pasos === 3, `${a} ${v.p.pasos}`);
 		// Apuntar y pegar con lo que llegue.
-		await forzar({ seres: {} });
+		if (!movil) {
+			// Desde lejos avisa; un paso más y ya llega.
+			await p.keyboard.press('Digit3');
+			await p.waitForTimeout(300);
+			prueba('si no llega, lo dice', /no llega/.test(await f.textContent('.consejo')));
+			await p.keyboard.press('KeyW');
+			await p.waitForTimeout(100);
+			await libre();
+		}
 		if (movil) {
 			const r = ser(v, 'piedra');
 			const q = await enCampo(r.x, r.y, 0.9);
@@ -119,14 +134,14 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 			const antes = ser(v, 'piedra').vida;
 			if (movil) await cerrojo('.pegar');
 			else await p.keyboard.press('Space');
-			for (let i = 0; i < 4; i++) await foto(p, `${nombre}-golpe-${i + 1}`);
+			await instante('golpe-1');
 			await libre();
 			const d = await vista();
 			prueba('el golpe quita lo que decía', ser(d, 'piedra').vida === antes - v.previa.daño, `${antes} − ${v.previa.daño}`);
 			prueba('pegar entrena el ataque', d.practica.ataque >= 1);
 		}
 		// El rival juega y se aguanta.
-		if (movil) await boton('Terminar turno');
+		if (movil) await cerrojo('button:has-text("Terminar turno")');
 		else await p.keyboard.press('Space');
 		await p.waitForTimeout(700);
 		await foto(p, `${nombre}-rival`);
@@ -140,11 +155,18 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 		await dentro('mi ficha');
 		await foto(p, `${nombre}-mi-ficha`);
 		await boton('Cerrar');
+		// Un tajo y una embestida, congelados en el golpe.
+		await forzar({ intento: null });
+		for (const h of ['tajo', 'embestida']) {
+			const hecho = await f.evaluate((h) => { const c = window.muestra.combate; const p = c.vista.p; const [a, r] = p.seres; p.accion = true; p.pasos = 4; a.mana = 12; const k = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => [r.x + x, r.y + y]); for (const [x, y] of k) if ((x === a.x && y === a.y) || c.ordenar({ t: 'mover', a: [x, y] })) return true; return false; }, h);
+			await libre();
+			if (hecho && (await f.evaluate((h) => { const c = window.muestra.combate; const r = c.vista.p.seres[1]; return c.ordenar({ t: 'usar', hab: h, en: [r.x, r.y] }); }, h))) await instante(h);
+			await libre();
+		}
 		// Se gana…
 		await forzar({ intento: null, seres: { piedra: { vida: 1, estados: [] }, yo: { mana: 12 } } });
 		for (let i = 0; i < 6 && !(v = await vista()).fin; i++) {
 			await f.evaluate(() => { const c = window.muestra.combate; const r = c.vista.p.seres[1]; for (const h of ['flecha', 'chispa', 'flecha-raiz', 'tajo', 'embestida']) if (c.ordenar({ t: 'usar', hab: h, en: [r.x, r.y] })) return; c.ordenar({ t: 'terminar' }); });
-			if (!i) for (let j = 0; j < 3; j++) await foto(p, `${nombre}-gana-${j + 1}`);
 			await libre();
 		}
 		prueba('se gana', v.fin === 'gana' || (await vista()).fin === 'gana');
@@ -156,9 +178,8 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 		await libre();
 		prueba('otra vez: vuelve entera y más fuerte', ser(await vista(), 'piedra').vidaMax > 116);
 		await forzar({ intento: { tipo: 'lluvia', faltan: 1, dir: [0, 0], linea: [], piezas: [0, 1, 2] }, seres: { yo: { vida: 1 } } });
-		await boton('Terminar turno');
-		await p.waitForTimeout(900);
-		await foto(p, `${nombre}-lluvia`);
+		await cerrojo('button:has-text("Terminar turno")');
+		await instante('lluvia');
 		await libre();
 		prueba('se pierde', (await vista()).fin === 'pierde');
 		await foto(p, `${nombre}-pierde`);
