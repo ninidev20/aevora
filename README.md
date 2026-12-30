@@ -25,6 +25,15 @@ Usa WASD, flechas o toca el suelo. En **Ir a…** puedes elegir un destino. Dete
 
 Para revisar la animación deja la cámara quieta junto a Nela y comprueba el río, la fuente, los árboles y los gestos. Al ocaso aparecen luciérnagas. Acércate a la herbolaria para examinar el sombrero. Prueba también caminar detrás de una casa y recargar después de hornear.
 
+## El pueblo del molino en 3D (rama de prueba)
+
+El pueblo entero, replanteado para 3D: terraza al norte con cascada, molino al pie, plaza del cristal, huerto en una hondonada, muelle y tres puentes. Está aparte (`pueblo.html`, `src/pueblo3d/`) y no entra en la construcción del juego.
+
+- `trazado.ts` decide alturas, agua, caminos, lugares y por dónde se camina. Usa las anclas, la partida y el guardado de siempre. El trazado es propuesta de Klarihel.
+- `piezas.js` usa los modelos de Arais sin cambiarles el diseño y suma los que faltaban (rueda, horno, piedra con cristales, cerezo, manzano, cercas, muelle, bote y otros). `fundir` quita las caras que la cámara nunca ve.
+- `terreno.js` arma el suelo, los cortes de piedra y las escaleras; `escena.js` dibuja con el acabado C · Suave; `vida.js` y `gente.js` mueven el agua, el aire, los vecinos y los animales.
+- `bun run dev` y abrir `/aevora/pueblo.html`. `bun run pagina` lo deja en un solo archivo (`salida/pueblo.html`). `pruebas/navegador/pueblo3d.mjs` lo recorre con dedos en Chrome (GitHub Actions).
+
 ## Desarrollo
 
 Requiere Bun 1.4 o más nuevo (y Node 22 o más nuevo, que usa Vite).

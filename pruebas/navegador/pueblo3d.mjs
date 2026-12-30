@@ -1,0 +1,202 @@
+// El pueblo en 3D en un Chrome de verdad, con pantalla de celular y dedos: caminar tocando, arrastrar,
+// pellizcar, minimapa, hablar, hornear, abrir la compuerta, diario, folio, traje, ocaso, entrenamiento
+// y guardado. También metido en un marco, como lo abre la app de Claude.
+// Se corre en GitHub Actions: bun run pagina && node pruebas/navegador/pueblo3d.mjs
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { gzipSync } from 'node:zlib';
+import { chromium } from 'playwright-core';
+
+mkdirSync('fotos', { recursive: true });
+const comprimida = gzipSync(readFileSync('salida/pueblo.html'));
+const marco = '<!doctype html><meta name="viewport" content="width=device-width"><style>body{margin:0;height:200vh}header{height:56px;background:#333}iframe{border:0;width:100%;height:calc(100vh - 56px);display:block}</style><header></header><iframe id="f" src="/p" sandbox="allow-scripts allow-same-origin"></iframe>';
+createServer((q, r) => {
+	r.setHeader('content-type', 'text/html; charset=utf-8');
+	if (q.url.startsWith('/marco')) return r.end(marco);
+	r.setHeader('content-encoding', 'gzip');
+	r.end(comprimida);
+}).listen(8123);
+// Sin tarjeta gráfica en el servidor: WebGL 2 por programa.
+const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+let malas = 0;
+const prueba = (n, ok, d = '') => {
+	console.log(ok ? '✓' : '✗', n, d);
+	if (!ok) malas++;
+};
+async function foto(p, n) {
+	const im = await p.screenshot({ type: 'jpeg', quality: 74 });
+	writeFileSync(`fotos/${n}.jpg`, im);
+	if (process.env.FOTOS_EN_REGISTRO) console.log('FOTO', n, im.toString('base64'));
+}
+const solo = process.argv[2];
+const CASOS = [['390', 390, 844, 3, '/p'], ['360', 360, 780, 3, '/p'], ['320', 320, 640, 2, '/p'], ['marco', 390, 844, 3, '/marco'], ['escritorio', 1280, 800, 1, '/p']];
+for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === solo)) {
+	const movil = nombre !== 'escritorio';
+	const completo = nombre === '360' || nombre === 'escritorio';
+	const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, isMobile: movil, hasTouch: movil });
+	const p = await c.newPage();
+	p.setDefaultTimeout(90000);
+	const errores = [];
+	p.on('pageerror', (e) => errores.push(e.message));
+	p.on('console', (m) => m.type() === 'error' && !/favicon/.test(m.text()) && errores.push(m.text()));
+	await p.goto('http://localhost:8123' + ruta);
+	const f = ruta === '/p' ? p.mainFrame() : await (await p.waitForSelector('#f')).contentFrame();
+	const oy = ruta === '/p' ? 0 : 56;
+	await f.waitForFunction(() => window.muestra?.medidas.completo > 0);
+	console.log(`— ${nombre}`, JSON.stringify(await f.evaluate(() => ({ ...window.muestra.medidas, ...window.muestra.escena.medida }))));
+	await p.waitForTimeout(500);
+	await foto(p, `${nombre}-inicio`);
+	const quieto = () => f.waitForFunction(() => window.muestra.yo.estado === 'reposo', null, { polling: 100 });
+	const tocar = async (x, y) => (movil ? p.touchscreen.tap(x, y + oy) : p.mouse.click(x, y + oy));
+	const donde = () => f.evaluate(() => window.muestra.yo.casilla);
+	/** Lleva al personaje cerca sin esperar el camino entero (aquí todo va lento sin tarjeta gráfica). */
+	const saltar = (x, y) => f.evaluate(([a, b]) => { const m = window.muestra; m.yo.detener(); m.yo.x = a + 0.5; m.yo.y = b + 0.5; m.vista.x = a; m.vista.y = b; }, [x, y]);
+	const ir = async (id, dx = 0, dy = 3) => {
+		const [x, y] = await f.evaluate((k) => window.muestra.mapa.ancla(k).tile, id);
+		const cerca = await f.evaluate(([a, b, u, v]) => { const m = window.muestra.mapa; for (let r = 1; r < 5; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.hypot(i, j) > 0.9 && !m.bloqueada(a + i, b + j)) return [a + i, b + j]; return [a + u, b + v]; }, [x, y, dx, dy]);
+		await saltar(...cerca);
+		await f.evaluate((q) => window.muestra.caminarA(q), [x, y]);
+		await quieto();
+		await f.waitForFunction((k) => window.muestra.sesion.estado.ancla === k, id);
+		await p.waitForTimeout(700);
+	};
+	const boton = async (t) => {
+		await f.click(`button:text-is("${t}")`);
+		await p.waitForTimeout(250);
+	};
+	const dentro = async (que) => {
+		const cajas = await f.evaluate(() => [...document.querySelectorAll('button, .caja, h1, .mini')].map((q) => ({ n: q.textContent.trim().slice(0, 18) || q.className, r: q.getBoundingClientRect() })).filter((q) => q.r.width).map((q) => [q.n, q.r.left, q.r.right, q.r.top, q.r.height]));
+		const fuera = cajas.filter((q) => q[1] < -0.5 || q[2] > w + 0.5);
+		prueba(`nada se sale de la pantalla (${que})`, !fuera.length, fuera.length ? JSON.stringify(fuera) : '');
+	};
+
+	const nitido = await f.evaluate((d) => { const q = document.querySelector('#pueblo'); return (q.getBoundingClientRect().width * d) / q.width; }, dpr);
+	prueba('cada píxel del arte mide un número entero', Math.abs(nitido - Math.round(nitido)) < 0.001, String(nitido));
+	await dentro('ir a');
+	const antes = await donde();
+	prueba('empieza en la entrada del pueblo', String(antes) === '38,66', String(antes));
+	const meta = [antes[0] + 1, antes[1] - 4];
+	const q = await f.evaluate(([x, y]) => window.muestra.pantallaDe(x + 0.5, y + 0.5), meta);
+	await tocar(q.x, q.y);
+	await p.waitForTimeout(350);
+	prueba('camina al tocar', await f.evaluate(() => window.muestra.yo.estado === 'caminando'));
+	await quieto();
+	prueba('llega a la casilla tocada', String(await donde()) === String(meta), `${antes} → ${await donde()}`);
+
+	if (movil) {
+		const cdp = await c.newCDPSession(p);
+		const toque = (type, puntos) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: puntos.map(([x, y], id) => ({ x, y: y + oy, id })) });
+		const v0 = await f.evaluate(() => [window.muestra.vista.x, window.muestra.vista.y]);
+		await toque('touchStart', [[w * 0.75, h * 0.5]]);
+		for (let k = 1; k <= 10; k++) await toque('touchMove', [[w * 0.75 - k * 12, h * 0.5]]);
+		const v1 = await f.evaluate(() => [window.muestra.vista.x, window.muestra.vista.y]);
+		await toque('touchEnd', []);
+		prueba('arrastrar mueve la vista', Math.hypot(v1[0] - v0[0], v1[1] - v0[1]) > 1, Math.hypot(v1[0] - v0[0], v1[1] - v0[1]).toFixed(1));
+		prueba('arrastrar no hace caminar', String(await donde()) === String(meta));
+		prueba('la página no se desplaza', (await p.evaluate(() => scrollY)) === 0);
+		const z0 = await f.evaluate(() => window.muestra.zoom());
+		await toque('touchStart', [[w * 0.4, h * 0.4], [w * 0.6, h * 0.4]]);
+		for (let k = 1; k <= 8; k++) await toque('touchMove', [[w * 0.4 - k * 7, h * 0.4], [w * 0.6 + k * 7, h * 0.4]]);
+		await toque('touchEnd', []);
+		prueba('pellizcar acerca', (await f.evaluate(() => window.muestra.zoom())) > z0);
+		while ((await f.evaluate(() => window.muestra.zoom())) > z0) await f.click('[aria-label="Alejar"]');
+	}
+	// Tocar una escalera o la terraza cuenta la altura.
+	await saltar(38, 29);
+	await p.waitForTimeout(900);
+	await foto(p, `${nombre}-escalera`);
+	const alto = await f.evaluate(() => { const m = window.muestra; const s = m.pantallaDe(38.5, 20.5); const r = document.querySelector('#pueblo').getBoundingClientRect(); const w = m.escena.tocar(((s.x - r.left) / r.width) * 2 - 1, 1 - ((s.y - r.top) / r.height) * 2); return [w.x, w.y]; });
+	prueba('tocar la terraza da en la terraza', Math.hypot(alto[0] - 38.5, alto[1] - 20.5) < 0.5, alto.map((n) => n.toFixed(1)).join(','));
+
+	await ir('nela');
+	prueba('sale la tarjeta de Nela', (await f.textContent('#lugar')) === 'Nela');
+	await boton('Hablar');
+	await dentro('Nela');
+	await foto(p, `${nombre}-molino`);
+
+	if (completo) {
+		await ir('galo');
+		await boton('Hablar');
+		await ir('pasarela_molino');
+		await boton('Examinar');
+		await ir('compuerta_vieja');
+		await boton('Abrir compuerta');
+		await p.waitForTimeout(900);
+		await foto(p, `${nombre}-compuerta`);
+		await saltar(29, 33);
+		await p.waitForTimeout(1500);
+		await foto(p, `${nombre}-rueda`);
+		await ir('horno');
+		await boton('Amasar');
+		await boton('Añadir leña');
+		await boton('Hornear');
+		prueba('hornear da un pan', (await f.evaluate(() => window.muestra.sesion.estado.partida.pan)) === 1);
+		await foto(p, `${nombre}-horno`);
+		await ir('mesa_molino');
+		await boton('Abrir folio');
+		await dentro('folio');
+		await foto(p, `${nombre}-folio`);
+		await f.click('[data-foco]');
+		await ir('arco_pueblo');
+		await boton('Entrenar');
+		await boton('Empezar');
+		await quieto();
+		await p.waitForTimeout(1500);
+		await dentro('entrenamiento');
+		await foto(p, `${nombre}-sendero`);
+		await boton('Atacar');
+		prueba('el golpe le quita vida al rival', (await f.evaluate(() => window.muestra.sesion.estado.partida.rival)) === 2);
+		await boton('Retirarse');
+		await f.click('button:has-text("Volver")');
+		for (const [n, x, y] of [['cascada', 21, 33], ['puente', 15, 40], ['barrio', 49, 16], ['huerto', 66, 45], ['plaza', 38, 41], ['tapado', 51, 26]]) {
+			await saltar(x, y);
+			await p.waitForTimeout(1300);
+			await foto(p, `${nombre}-${n}`);
+		}
+		await f.click('[aria-label="Pasar al ocaso"]');
+		await saltar(36, 40);
+		await p.waitForTimeout(1200);
+		await foto(p, `${nombre}-ocaso`);
+		await f.click('[aria-label="Pasar al día"]');
+		await boton('Traje');
+		await boton('Explorador');
+		await p.waitForTimeout(400);
+		await dentro('traje');
+		await foto(p, `${nombre}-traje`);
+		await boton('Traje');
+	}
+	await f.click('nav button:has-text("Diario")');
+	await dentro('diario');
+	await foto(p, `${nombre}-diario`);
+	await f.click('[data-foco]');
+	// Minimapa: tocarlo hace caminar.
+	await saltar(38, 44);
+	const m = await f.evaluate(() => { const r = document.querySelector('.mini').getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.55 }; });
+	await tocar(m.x, m.y);
+	await p.waitForTimeout(300);
+	prueba('tocar el minimapa hace caminar', await f.evaluate(() => !!window.muestra.yo.destino));
+	await f.evaluate(() => window.muestra.yo.detener());
+	await p.waitForTimeout(500);
+	const guardado = await f.evaluate(() => window.muestra.sesion.estado.partida.diario.length);
+	if (ruta === '/p') {
+		await p.reload();
+		await p.waitForFunction(() => window.muestra?.medidas.completo > 0);
+		prueba('al volver, la partida sigue', (await p.evaluate(() => window.muestra.sesion.estado.partida.diario.length)) === guardado && guardado > 0, String(guardado));
+	}
+	prueba('sin errores en la consola', !errores.length, errores.slice(0, 3).join(' | '));
+	await c.close();
+}
+if (!solo) {
+	// Carga en 4G lento con un procesador cuatro veces más lento.
+	const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+	const p = await c.newPage();
+	const cdp = await c.newCDPSession(p);
+	await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: 750 * 128 });
+	await p.goto('http://localhost:8123/p');
+	await p.waitForFunction(() => window.muestra?.medidas.completo > 0, null, { timeout: 90000 });
+	const m = await p.evaluate(() => window.muestra.medidas);
+	console.log(`CARGA 4G lenta: ${Math.round(comprimida.length / 1024)} KiB · primer cuadro ${(m.primerCuadro / 1000).toFixed(2)} s · pueblo completo ${(m.completo / 1000).toFixed(2)} s`);
+}
+console.log(malas ? `${malas} pruebas fallaron` : 'Todo pasó');
+await b.close();
+process.exit(malas ? 1 : 0);

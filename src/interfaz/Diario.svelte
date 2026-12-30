@@ -36,13 +36,13 @@
 		align-items: center;
 		position: sticky;
 		top: -12px;
-		background: #14202a;
+		background: var(--panel, #14202a);
 		padding: 4px 0;
 	}
 	h3 {
 		margin: 14px 0 4px;
 		font: 600 15px Georgia, serif;
-		color: #f2c14e;
+		color: var(--acento, #f2c14e);
 	}
 	ol {
 		margin: 8px 0;

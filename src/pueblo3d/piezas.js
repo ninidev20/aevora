@@ -1,0 +1,426 @@
+// Los modelos del pueblo: los de Arais (../ribera/modelos.js, sin tocar su diseño) y las piezas que
+// le faltaban a Aevora, hechas con las mismas formas y colores. Las nuevas son propuesta de Klarihel.
+import * as T from 'three';
+import { armar, ball, beam, box, gem, lock, make, rand, tube } from '../ribera/modelos.js';
+
+/** Los modelos de Arais miden media casilla por unidad y algo más: con esto quedan a escala del mapa. */
+export const K = 1.1;
+const lados = [-1, 1];
+const C = { madera: 0x824534, roble: 0xb46940, tabla: 0xd89759, carbon: 0x392a3b, marfil: 0xffe6af, laton: 0xffcc64, amarillo: 0xffb521, rojo: 0xc74633, piedra: 0x96909a, crema: 0xead3a7, agua: 0x36c4c5, verde: 0x468768, hoja: 0x92bd44, hondo: 0x26575a, rosa: 0xff7567, violeta: 0x8060b5, azul: 0x3164ac };
+
+/** El mismo modelo con otros colores. */
+function teñir(grupo, cambios) {
+	for (const m of grupo.children) {
+		const c = cambios[m.material.color.getHex()];
+		if (c !== undefined) m.material.color.set(c);
+	}
+	return grupo;
+}
+const casa = (techo) => teñir(make(2, 0), { [C.rojo]: techo, [C.rojo + 0x080500]: techo + 0x080500 });
+
+function rueda() {
+	// Eje a lo ancho (x): la rueda gira en el plano del agua.
+	const R = 1.62;
+	const n = 16;
+	const p = (a, r, x) => [x, Math.sin(a) * r, Math.cos(a) * r];
+	for (const s of lados)
+		for (let i = 0; i < n; i++) {
+			const a = (i * Math.PI * 2) / n;
+			const b = ((i + 1) * Math.PI * 2) / n;
+			beam(i % 2 ? C.madera : C.roble, p(a, R, s * 0.33), p(b, R, s * 0.33), 0.2);
+			if (i % 2 === 0) beam(C.madera, p(a, 0.2, s * 0.3), p(a, R, s * 0.3), 0.13);
+		}
+	for (let i = 0; i < n; i++) {
+		const a = ((i + 0.5) * Math.PI * 2) / n;
+		const m = box(i % 2 ? C.tabla : C.roble, 0, Math.sin(a) * (R + 0.08), Math.cos(a) * (R + 0.08), 0.66, 0.09, 0.42);
+		m.rotation.x = -a;
+	}
+	tube(C.carbon, 0, 0, 0, 0.42, 0.95, 0.42, 1, Math.PI / 2);
+	tube(C.laton, 0, 0, 0, 0.24, 1.08, 0.24, 1, Math.PI / 2);
+}
+function horno() {
+	box(C.piedra, 0, 0.2, 0, 1.9, 0.4, 1.7);
+	box(C.crema, 0, 0.44, 0, 2, 0.12, 1.8);
+	const domo = ball(C.crema, 0, 0.86, -0.06, 1.66, 1.62, 1.5);
+	domo.material.color.set(0xd9c0a2);
+	for (let i = 0; i < 7; i++) {
+		const a = Math.PI * (i / 6);
+		box(i % 2 ? C.piedra : 0xb3a9ab, Math.cos(a) * 0.45, 0.66 + Math.sin(a) * 0.46, 0.66, 0.21, 0.23, 0.26, a);
+	}
+	box(C.carbon, 0, 0.76, 0.62, 0.68, 0.5, 0.2);
+	ball(C.carbon, 0, 0.98, 0.62, 0.68, 0.34, 0.2);
+	box(C.tabla, 0, 0.5, 0.94, 1.1, 0.08, 0.34);
+	tube(C.piedra, 0, 1.86, -0.25, 0.5, 0.7, 0.5, 0.9);
+	tube(C.crema, 0, 2.24, -0.25, 0.62, 0.14, 0.62);
+	for (let i = 0; i < 4; i++) tube(C.roble, -1.12, 0.14 + (i % 2) * 0.2, -0.3 + i * 0.18, 0.2, 0.6, 0.2, 1, 0, Math.PI / 2);
+}
+function piedra() {
+	// La piedra con cristales de la lámina 11: roca facetada, geoda azul con dos ojos y patas de guijarro.
+	const r = [0x96909a, 0xada5ab, 0x7d7685];
+	for (const [x, y, z, w, h, d, c, g] of [[0, 0.78, -0.12, 1.7, 1.36, 1.3, 0, 0.2], [-0.42, 0.98, -0.1, 0.98, 1.06, 1.04, 1, -0.3], [0.44, 0.88, -0.14, 0.96, 1.18, 1.08, 2, 0.4], [0.05, 1.26, -0.2, 1.12, 0.62, 0.92, 1, 0.1], [0, 0.4, 0.02, 1.36, 0.6, 1.14, 2, 0]]) {
+		const m = new T.Mesh(new T.IcosahedronGeometry(0.5, 0));
+		const b = box(r[c], x, y, z, w, h, d, g, g);
+		b.geometry = m.geometry;
+	}
+	for (let i = 0; i < 9; i++) {
+		const a = (i / 9) * Math.PI * 2;
+		gem([0x55c7ea, 0x8fe9ff, 0x3b8fd6][i % 3], Math.cos(a) * 0.4, 0.84 + Math.sin(a) * 0.33, 0.5, 0.32, 0.36, 0.42, a);
+	}
+	ball(0x27396e, 0, 0.84, 0.5, 0.62, 0.5, 0.3);
+	for (const s of lados) {
+		ball(C.marfil, s * 0.13, 0.86, 0.65, 0.11, 0.17, 0.06);
+		gem(0x8fe9ff, s * 0.62, 1.4, -0.1, 0.26, 0.5, 0.26, -s * 0.5);
+		for (const t of lados) ball(r[1], s * 0.42, 0.12, t * 0.3, 0.36, 0.26, 0.42);
+	}
+	gem(0x55c7ea, 0.1, 1.68, -0.2, 0.3, 0.56, 0.3, 0.16);
+}
+function roca() {
+	const r = [0x96909a, 0xada5ab, 0x857e8b];
+	for (const [x, y, z, w, h, d, c, g] of [[0, 0.32, 0, 1.24, 0.94, 0.98, 0, 0.5], [0.42, 0.2, 0.28, 0.68, 0.52, 0.6, 1, 1.4], [-0.44, 0.18, 0.18, 0.52, 0.42, 0.5, 2, 2]]) {
+		const b = box(r[c], x, y, z, w, h, d, 0, g);
+		b.geometry = new T.IcosahedronGeometry(0.5, 0);
+	}
+	ball(C.hoja, -0.1, 0.68, -0.05, 0.46, 0.16, 0.4);
+}
+function tocon() {
+	tube(C.madera, 0, 0.24, 0, 0.72, 0.5, 0.72, 0.86);
+	tube(C.tabla, 0, 0.5, 0, 0.58, 0.05, 0.58);
+	tube(C.roble, 0, 0.53, 0, 0.3, 0.03, 0.3);
+	for (let i = 0; i < 4; i++) beam(C.madera, [0, 0.2, 0], [Math.cos(i * 1.6 + 0.4) * 0.56, 0.02, Math.sin(i * 1.6 + 0.4) * 0.56], 0.2, 0.4);
+	ball(C.rojo, 0.3, 0.58, 0.16, 0.2, 0.13, 0.2);
+	tube(C.crema, 0.3, 0.52, 0.16, 0.08, 0.12, 0.08);
+}
+function cerca() {
+	// Un tramo de una casilla, a lo ancho.
+	for (const s of lados) box(C.madera, s * 0.5, 0.36, 0, 0.13, 0.72, 0.13);
+	box(C.roble, 0, 0.55, 0, 1, 0.11, 0.07);
+	box(C.tabla, 0, 0.3, 0, 1, 0.1, 0.07);
+}
+function baranda() {
+	for (let i = 0; i < 4; i++) box(C.madera, i * 0.8 - 1.2, 0.46, 0, 0.16, 0.92, 0.16);
+	for (let i = 0; i < 4; i++) ball(C.laton, i * 0.8 - 1.2, 0.96, 0, 0.18, 0.18, 0.18);
+	box(C.roble, 0, 0.76, 0, 2.66, 0.13, 0.12);
+	box(C.roble, 0, 0.4, 0, 2.6, 0.1, 0.09);
+	// La varilla suelta que golpea.
+	beam(0x9fb0bd, [0.4, 1.06, 0.14], [0.86, 0.12, 0.16], 0.07);
+}
+function cajas() {
+	const caja = (x, y, z, t, g) => {
+		box(C.roble, x, y, z, t, t, t, 0, g);
+		for (const s of lados) {
+			box(C.madera, x, y + (s * t) / 2.2, z, t * 1.06, t * 0.12, t * 1.06, 0, g);
+		}
+		box(C.tabla, x, y, z, t * 1.03, t * 0.13, t * 1.03, 0, g);
+	};
+	caja(-0.36, 0.34, 0, 0.68, 0.1);
+	caja(0.42, 0.3, 0.12, 0.6, -0.25);
+	caja(-0.02, 0.96, 0.02, 0.56, 0.4);
+}
+function muelle() {
+	// Tablas de este a oeste sobre el agua, con pilotes.
+	for (let i = 0; i < 9; i++) box(i % 2 ? C.roble : C.tabla, i * 0.42 - 1.7, 0.03, 0, 0.4, 0.12, 2, 0, 0);
+	for (const s of lados) for (let i = 0; i < 3; i++) tube(C.madera, i * 1.5 - 1.6, -0.1, s * 0.98, 0.24, 1.2, 0.24);
+	tube(C.crema, -1.6, 0.42, 0.98, 0.3, 0.12, 0.3);
+}
+function bote() {
+	for (const s of lados) {
+		for (let i = 0; i < 6; i++) {
+			const q = (k) => [k * 0.46 - 1.38, 0.2 + 0.06 * (k - 3) ** 2 * 0.5, s * 0.52 * Math.sqrt(Math.max(0.02, 1 - ((k - 3) / 3.1) ** 2))];
+			beam(C.rojo, q(i), q(i + 1), 0.2);
+			const b = (k) => [q(k)[0], q(k)[1] - 0.2, q(k)[2] * 0.8];
+			beam(C.madera, b(i), b(i + 1), 0.24);
+		}
+	}
+	box(C.roble, 0, -0.06, 0, 2.2, 0.08, 0.72);
+	for (const x of [-0.6, 0.5]) box(C.tabla, x, 0.18, 0, 0.26, 0.07, 0.98);
+	beam(C.tabla, [-0.9, 0.34, -0.7], [0.9, 0.3, 0.66], 0.08);
+}
+function tendedero() {
+	for (const s of lados) {
+		box(C.madera, s * 1.4, 0.82, 0, 0.14, 1.64, 0.14);
+		box(C.roble, s * 1.4, 1.56, 0, 0.12, 0.12, 0.7);
+	}
+	beam(C.crema, [-1.4, 1.54, 0], [1.4, 1.54, 0], 0.04);
+	[[-0.86, 0.62, C.marfil], [-0.12, 0.5, C.azul], [0.52, 0.42, C.rosa], [1.0, 0.34, C.marfil]].forEach(([x, w, c], i) => box(c, x, 1.18 - (i % 2) * 0.06, 0.02, w, 0.7 - (i % 2) * 0.14, 0.05));
+}
+function calabazas() {
+	for (const [x, z, t] of [[-0.5, 0, 0.7], [0.2, 0.24, 0.56], [0.36, -0.3, 0.46]]) {
+		for (let i = 0; i < 3; i++) ball(i === 1 ? C.amarillo : 0xe28619, x + (i - 1) * t * 0.26, t * 0.36, z, t * 0.66, t * 0.76, t);
+		tube(C.verde, x, t * 0.8, z, 0.1, 0.18, 0.1);
+	}
+}
+function huerta() {
+	box(C.madera, 0, 0.1, 0, 3.4, 0.2, 2);
+	for (let j = -1; j <= 1; j++) {
+		box(0x6d4334, 0, 0.2, j * 0.58, 3.2, 0.16, 0.42);
+		for (let i = -3; i <= 3; i++) {
+			const [x, z] = [i * 0.46, j * 0.58];
+			if (j) for (const s of lados) tube(j < 0 ? C.hoja : C.verde, x + s * 0.06, 0.42, z, 0.13, 0.34, 0.13, 0, s * 0.4, 0, 5);
+			else {
+				ball(C.verde, x, 0.36, z, 0.36, 0.24, 0.34);
+				ball(C.hoja, x, 0.44, z, 0.22, 0.2, 0.22);
+			}
+			if (j < 0) gem(0xe28619, x, 0.28, z, 0.13, 0.16, 0.13);
+		}
+	}
+}
+function espantapajaros() {
+	box(C.madera, 0, 0.8, 0, 0.12, 1.6, 0.12);
+	box(C.madera, 0, 1.24, 0, 1.36, 0.1, 0.1);
+	tube(C.azul, 0, 1.06, 0, 0.62, 0.6, 0.4, 0.7);
+	for (const s of lados) {
+		beam(C.azul, [s * 0.2, 1.24, 0], [s * 0.56, 1.22, 0], 0.22);
+		beam(C.amarillo, [s * 0.56, 1.22, 0], [s * 0.74, 1.14, 0], 0.14, 1.5);
+	}
+	ball(C.tabla, 0, 1.62, 0, 0.5, 0.48, 0.46);
+	for (const s of lados) ball(C.carbon, s * 0.1, 1.64, 0.22, 0.07, 0.09, 0.04);
+	tube(C.amarillo, 0, 1.8, 0, 0.92, 0.08, 0.88);
+	tube(C.amarillo, 0, 1.96, 0, 0.5, 0.32, 0.5, 0.3);
+	tube(C.rojo, 0, 1.86, 0, 0.52, 0.08, 0.52);
+}
+function tabla() {
+	// Paso de tablas para el canal (se cruza a lo hondo).
+	for (let i = 0; i < 7; i++) box(i % 2 ? C.roble : C.tabla, 0, 0.02, i * 0.42 - 1.26, 2, 0.12, 0.4);
+	for (const s of lados) {
+		box(C.madera, s * 0.92, -0.1, 0, 0.16, 0.18, 2.9);
+		for (const z of [-1.3, 1.3]) box(C.madera, s * 0.98, 0.34, z, 0.13, 0.8, 0.13);
+		box(C.roble, s * 0.98, 0.66, 0, 0.1, 0.1, 2.7);
+	}
+}
+function canaleta() {
+	// Lleva el agua del borde de la terraza a la rueda.
+	box(C.roble, 0, -0.2, 0, 0.9, 0.1, 1.9);
+	for (const s of lados) {
+		box(C.madera, s * 0.44, -0.02, 0, 0.1, 0.42, 1.9);
+		box(C.madera, s * 0.38, -1.36, 0.72, 0.14, 2.3, 0.14);
+	}
+	box(C.madera, 0, -0.9, 0.72, 0.9, 0.12, 0.12);
+}
+function juncos() {
+	for (let i = 0; i < 6; i++) {
+		const x = Math.cos(i * 2.4) * 0.26;
+		const z = Math.sin(i * 2.4) * 0.22;
+		const h = 0.7 + rand() * 0.5;
+		beam(i % 2 ? C.verde : C.hoja, [x, 0, z], [x * 1.5, h, z * 1.4], 0.08, 0.3);
+		if (i % 2) tube(C.madera, x * 1.5, h, z * 1.4, 0.12, 0.28, 0.12);
+	}
+}
+function nenufar() {
+	tube(C.verde, 0, 0.02, 0, 0.74, 0.04, 0.74, 1, 0, 0, 9);
+	tube(C.hoja, 0.6, 0.02, 0.36, 0.5, 0.04, 0.5, 1, 0, 0, 9);
+	for (let i = 0; i < 5; i++) ball(0xffb3c6, Math.cos(i * 1.257) * 0.12, 0.12, Math.sin(i * 1.257) * 0.12, 0.2, 0.16, 0.2);
+	ball(C.amarillo, 0, 0.17, 0, 0.12, 0.12, 0.12);
+}
+function mata() {
+	// Las mismas tres hojas de las baldosas de Arais, sueltas.
+	for (let k = 0; k < 3; k++) tube(C.verde, k * 0.08 - 0.08, 0.16, 0, 0.12, 0.36, 0.12, 0, 0.28 - k * 0.3, 0, 5);
+}
+const florecida = (color) => () => {
+	mata();
+	ball(color, 0, 0.38, 0, 0.17, 0.16, 0.17);
+	ball(color, 0.17, 0.27, 0.08, 0.13, 0.12, 0.13);
+};
+function arbusto() {
+	for (const [x, y, z, t, c] of [[0, 0.36, 0, 0.86, C.verde], [0.32, 0.28, 0.14, 0.58, C.hoja], [-0.3, 0.3, 0.1, 0.62, 0x5f9a4f], [0.02, 0.6, -0.04, 0.56, C.hoja]]) ball(c, x, y, z, t, t * 0.84, t);
+	for (let i = 0; i < 4; i++) ball(C.rosa, Math.cos(i * 1.7) * 0.34, 0.5 + 0.08 * (i % 2), 0.2 + Math.sin(i * 1.7) * 0.2, 0.12, 0.12, 0.12);
+}
+
+/** Copa redonda como el roble aprobado, con otros colores. */
+const CEREZO = { [C.hondo]: 0xb3456f, [C.verde]: 0xef7a9f, [C.hoja]: 0xffb0c8, [C.laton]: 0xffe3ec };
+const conManzanas = () => {
+	const g = make(1, 0);
+	for (const m of g.children)
+		if (m.material.color.getHex() === C.laton) {
+			m.material.color.set(C.rojo);
+			m.scale.multiplyScalar(1.35);
+		}
+	return g;
+};
+
+const nueva = (f, v = 0) => () => armar(f, v);
+/** id -> [cómo se arma, escala base, ¿se mece con el viento?]. */
+export const MODELOS = {
+	// De Arais, tal cual.
+	'casa-roja': [() => make(2, 0), 1.36],
+	tienda: [() => make(2, 1), 1.36],
+	panaderia: [() => make(2, 1), 1.36],
+	'fuente-cristal': [() => make(3, 0), 1.04],
+	pozo: [() => make(3, 1), 1],
+	'fuente-flor': [() => make(3, 2), 1],
+	farol: [() => make(4, 0), 1],
+	'farol-cristal': [() => make(4, 1), 1],
+	'farol-bandera': [() => make(4, 2), 1],
+	banco: [() => make(5, 0), 1],
+	barriles: [() => make(5, 1), 0.87],
+	carreta: [() => make(5, 2), 1],
+	cofre: [() => make(11, 0), 1],
+	cartel: [() => make(11, 1), 1],
+	macetas: [() => make(11, 2), 0.9],
+	compuerta: [() => make(12, 0), 1],
+	mesa: [() => make(12, 1), 1],
+	arco: [() => make(12, 2), 1.5],
+	armas: [() => make(12, 3), 1],
+	roble: [() => make(1, 0), 1, true],
+	otono: [() => make(1, 1), 1, true],
+	pino: [() => make(1, 2), 1, true],
+	espada: [() => make(8, 0), 0.96],
+	ballesta: [() => make(8, 1), 0.96],
+	baculo: [() => make(8, 2), 0.96],
+	'puente-madera': [() => make(6, 0), 1],
+	'puente-piedra': [() => make(6, 1), 1],
+	'puente-rojo': [() => make(6, 2), 1],
+	// El mismo diseño con otros colores.
+	'casa-azul': [() => casa(C.azul), 1.36],
+	'casa-jade': [() => casa(C.verde), 1.36],
+	'casa-violeta': [() => casa(C.violeta), 1.36],
+	cerezo: [() => teñir(make(1, 0), CEREZO), 1, true],
+	manzano: [conManzanas, 1, true],
+	// Nuevas.
+	rueda: [nueva(rueda), 1],
+	horno: [nueva(horno), 1],
+	roca: [nueva(roca), 1],
+	tocon: [nueva(tocon), 1],
+	cerca: [nueva(cerca), 0.909],
+	baranda: [nueva(baranda), 0.9],
+	cajas: [nueva(cajas), 1],
+	muelle: [nueva(muelle), 1],
+	bote: [nueva(bote), 1.1],
+	tendedero: [nueva(tendedero), 1],
+	calabazas: [nueva(calabazas), 1],
+	huerta: [nueva(huerta), 1],
+	espantapajaros: [nueva(espantapajaros), 1],
+	tabla: [nueva(tabla), 0.95],
+	canaleta: [nueva(canaleta), 0.909],
+	juncos: [nueva(juncos), 1, true],
+	nenufar: [nueva(nenufar), 1],
+	mata: [nueva(mata), 1],
+	'flor-rosa': [nueva(florecida(C.rosa)), 1],
+	'flor-amarilla': [nueva(florecida(C.amarillo)), 1],
+	'flor-violeta': [nueva(florecida(0xb18be0)), 1],
+	arbusto: [nueva(arbusto), 1]
+};
+
+// --- De muchas formas sueltas a una sola malla liviana ------------------------------------------
+/** ¿Está el punto (en el espacio de la forma, medio lado = 0,5) bien adentro? */
+const adentro = {
+	SphereGeometry: (p) => p.x * p.x + p.y * p.y + p.z * p.z < 0.215,
+	BoxGeometry: (p) => Math.abs(p.x) < 0.499 && Math.abs(p.y) < 0.499 && Math.abs(p.z) < 0.499,
+	CylinderGeometry: (p, g) => {
+		if (Math.abs(p.y) > 0.499) return false;
+		const { radiusTop: a, radiusBottom: b, radialSegments: n } = g.parameters;
+		const r = (b + (a - b) * (p.y + 0.5)) * Math.cos(Math.PI / n);
+		return p.x * p.x + p.z * p.z < r * r * 0.99;
+	}
+};
+/**
+ * Junta las formas de un modelo en una malla con color por vértice. Quita lo que la cámara nunca
+ * puede ver: caras metidas dentro de otra forma y caras que miran muy hacia abajo. El dibujo no
+ * cambia y pesa menos de la mitad.
+ */
+export function fundir(partes, escala = 1) {
+	const pos = [];
+	const colores = [];
+	const a = new T.Vector3();
+	const b = new T.Vector3();
+	const c = new T.Vector3();
+	const n = new T.Vector3();
+	const q = new T.Vector3();
+	for (const m of partes) {
+		m.updateMatrix();
+		m.userData.inv ??= m.matrix.clone().invert();
+		m.geometry.boundingSphere ?? m.geometry.computeBoundingSphere();
+		m.userData.bola = m.geometry.boundingSphere.clone().applyMatrix4(m.matrix);
+	}
+	for (const m of partes) {
+		const arr = m.geometry.attributes.position;
+		const idx = m.geometry.index;
+		const color = m.material.color;
+		const otras = partes.filter((o) => o !== m && adentro[o.geometry.type] && o.userData.bola.intersectsSphere(m.userData.bola));
+		const total = idx?.count ?? arr.count;
+		for (let i = 0; i < total; i += 3) {
+			a.fromBufferAttribute(arr, idx ? idx.getX(i) : i).applyMatrix4(m.matrix);
+			b.fromBufferAttribute(arr, idx ? idx.getX(i + 1) : i + 1).applyMatrix4(m.matrix);
+			c.fromBufferAttribute(arr, idx ? idx.getX(i + 2) : i + 2).applyMatrix4(m.matrix);
+			n.copy(b).sub(a).cross(q.copy(c).sub(a));
+			const l = n.length();
+			if (l < 1e-9) continue;
+			// Solo formas cerradas tienen la cara de abajo oculta por la de arriba.
+			if (adentro[m.geometry.type] && n.y / l < -0.82) continue;
+			if (otras.some((o) => [a, b, c].every((p) => adentro[o.geometry.type](q.copy(p).applyMatrix4(o.userData.inv), o.geometry)))) continue;
+			for (const p of [a, b, c]) {
+				pos.push(p.x * escala, p.y * escala, p.z * escala);
+				colores.push(color.r, color.g, color.b);
+			}
+		}
+	}
+	const g = new T.BufferGeometry();
+	g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+	g.setAttribute('color', new T.Float32BufferAttribute(colores, 3));
+	return g;
+}
+const hechos = new Map();
+const BOLA = { 6: new T.SphereGeometry(0.52, 8, 6), 0: new T.OctahedronGeometry(0.6, 0) };
+/** La malla de un modelo quieto, ya a escala del mapa. Los que acaban en «-lejos» van más simples. */
+export function malla(id) {
+	if (!hechos.has(id)) {
+		const lejos = id.endsWith('-lejos');
+		const [armarla, escala] = MODELOS[lejos ? id.slice(0, -6) : id];
+		const partes = armarla().children;
+		// En los árboles del fondo y en las florecitas cada bola ocupa pocos píxeles.
+		if (lejos || id.startsWith('flor-')) for (const m of partes) if (m.geometry.type === 'SphereGeometry') m.geometry = BOLA[lejos ? 6 : 0];
+		hechos.set(id, fundir(partes, escala * K));
+	}
+	return hechos.get(id);
+}
+export const seMece = (id) => !!MODELOS[id.replace('-lejos', '')][2];
+
+/** Un modelo con partes que se mueven: [[nombre, formas, eje], …]. */
+function articulado(partes, escala) {
+	const raiz = new T.Group();
+	for (const [nombre, formas, [x, y, z]] of partes) {
+		const g = new T.Group();
+		g.name = nombre;
+		g.position.set(x * escala, y * escala, z * escala);
+		const geo = fundir(formas, escala);
+		geo.translate(-x * escala, -y * escala, -z * escala);
+		const m = new T.Mesh(geo);
+		g.add(m);
+		raiz.add(g);
+	}
+	return raiz;
+}
+export function viajero(v) {
+	const l = make(0, v).children;
+	return articulado(
+		[
+			['pierna0', l.slice(0, 6), [0, 0.56, 0]],
+			['pierna1', l.slice(6, 12), [0, 0.56, 0]],
+			['brazo0', l.slice(17, 21), [0, 1.09, 0]],
+			['brazo1', l.slice(21, 25), [0, 1.09, 0]],
+			['cuerpo', [...l.slice(12, 17), ...l.slice(25)], [0, 0, 0]]
+		],
+		0.81 * K
+	);
+}
+export function vecino(v) {
+	const l = make(9, v).children;
+	return articulado(
+		[
+			['pierna0', l.slice(0, 2), [0, 0.56, 0]],
+			['pierna1', l.slice(4, 6), [0, 0.56, 0]],
+			['brazo0', l.slice(2, 4), [0, 1.16, 0]],
+			['brazo1', l.slice(6, 8), [0, 1.16, 0]],
+			['cabeza', l.filter((m) => m.name === 'cabeza'), [0, 1.34, 0]],
+			['cuerpo', l.slice(8).filter((m) => m.name !== 'cabeza'), [0, 0, 0]]
+		],
+		0.75 * K
+	);
+}
+export function criatura(v) {
+	return articulado([['cuerpo', v === 'piedra' ? armar(piedra).children : make(7, v).children, [0, 0, 0]]], (v === 'piedra' ? 1.05 : [0.69, 0.38, 0.78][v]) * K);
+}
+export function molino() {
+	const l = [...make(2, 2).children];
+	const aspas = l.splice(-24);
+	return articulado([['cuerpo', l, [0, 0, 0]], ['aspas', aspas, [0, 2.409, 1.418]]], 1.36 * K);
+}
