@@ -66,7 +66,7 @@
 		<b role="timer" aria-label={`${resta} segundos`}>{v.p.de === 'yo' ? resta : '…'}</b>
 	</div>
 	<button type="button" class={['quien', 'rival', { turno: v.p.de !== 'yo' }]} onclick={() => verFicha('piedra')} aria-label={`${rival.nombre}: ${v.vidas.piedra} de ${rival.vidaMax} de vida. Ver ficha`}>
-		<b>Piedra con cristales</b>
+		<b>Piedra</b>
 		<span class="estados">{#each rival.estados as s (s.id)}<small class={{ mala: s.id === 'furia' }}>{ESTADOS[s.id]}</small>{:else}<small class="nada">Ver ficha</small>{/each}</span>
 	</button>
 </div>

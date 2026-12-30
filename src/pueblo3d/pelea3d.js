@@ -53,7 +53,7 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 		peligro: capa(lleno, 0xff2a1c, 0.5, 0.05),
 		filo: capa(marco(0.1, 0.46), 0xc81e14, 1, 0.055),
 		pisar: capa(marco(0.13, 0.42), 0x3ff5e2, 1, 0.06),
-		flancoLado: capa(marco(0.09, 0.44), 0xffb52e, 1, 0.062),
+		flancoLado: capa(marco(0.13, 0.45), 0xffb52e, 1, 0.062),
 		flancoEspalda: capa(marco(0.17, 0.46), 0xff5a2e, 1, 0.063),
 		blanco: capa(marco(0.11, 0.47), 0xffd23f, 1, 0.07),
 		ruta: capa(new T.PlaneGeometry(0.26, 0.26).rotateX(-PI / 2), 0xfff6e0, 0.9, 0.065),
@@ -260,7 +260,7 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 		camara.golpe = reducido ? 0 : fuerte ? 0.12 : 0.06;
 		vibrar(atras ? [30, 25, 60] : fuerte ? 45 : 22);
 		if (atras) sonar('espalda');
-		if (flanco && flanco !== 'frente') letrero(a, atras ? '¡Por la espalda!' : 'De lado', atras ? 'espalda' : 'dato', 0.75);
+		if (flanco && flanco !== 'frente') letrero(a, atras ? '¡Por la espalda!' : 'De lado', atras ? 'espalda' : 'dato', 1.5);
 		sonar(cubierto ? 'escudo' : mia ? 'dolor' : /flecha/.test(con) ? 'clavada' : /chispa|deshilar/.test(con) ? 'zas' : 'tajo');
 		if (fuerte) sonar('fuerte');
 		estallar(centro, fuerte ? 22 : 13, mia ? FUEGO : [...ROCA, ...CRISTAL], { fuerza: fuerte ? 4.4 : 3.2, sube: 3.6, d: fuerte ? 0.24 : 0.18, dir });
@@ -822,7 +822,7 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 				a.figura.scale.y *= 1 + respira * sin(t * (a.id === 'yo' ? 3.4 : 2.4));
 				a.rosa.position.set(a.x, a.h + 0.06, a.y);
 				a.rosa.rotation.y += ang(a.mira - a.rosa.rotation.y) * min(1, dt * 14);
-				a.rosa.scale.setScalar(a.id === 'yo' ? 1 : 1.25);
+				a.rosa.scale.setScalar(a.id === 'yo' ? 1.15 : 1.5);
 				a.rosa.visible = !a.caido;
 				a.brillo = max(0, a.brillo - dt);
 				pintar(a.figura, a.brillo > 0 ? destello : material);
