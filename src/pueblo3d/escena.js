@@ -5,7 +5,8 @@ import * as T from 'three';
 import { crearVecinos, Viajero } from './gente.js';
 import { K, LUZ, malla, molino, seMece } from './piezas.js';
 import { MOLINO, RUEDA } from './mundo.js';
-import { altura, CLARO, HONDO, TERRAZA } from './trazado.ts';
+import { altura, HONDO, TERRAZA } from './trazado.ts';
+import { crearPelea3d } from './pelea3d.js';
 import { crearVida } from './vida.js';
 
 const GIRO = 0.59;
@@ -179,19 +180,9 @@ transformed.z += transformed.y * .011 * cos(reloj * 1.3 + fase);
 	senales.frustumCulled = false;
 	const aro = new T.Mesh(new T.RingGeometry(0.34, 0.46, 4), new T.MeshBasicMaterial({ color: 0xffe08a, side: T.DoubleSide }));
 	aro.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
-	const baldosa = () => {
-		const m = new T.Mesh(new T.PlaneGeometry(0.94, 0.94), new T.MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false }));
-		m.rotation.x = -Math.PI / 2;
-		m.visible = false;
-		escena.add(m);
-		return m;
-	};
-	const duelo = [baldosa(), baldosa()];
-	const puntos = new T.InstancedMesh(new T.BoxGeometry(), new T.MeshBasicMaterial(), 8);
-	puntos.frustumCulled = false;
-	puntos.visible = false;
-	escena.add(senales, aro, puntos);
+	escena.add(senales, aro);
 	const vida = crearVida(escena, mundo.cosas);
+	const pelea = crearPelea3d(escena, { material: plano, destello, viajero, piedra, DERECHA, ARRIBA });
 
 	// --- Acabado C · Suave ---------------------------------------------------------------------------------
 	const destino = new T.WebGLRenderTarget(1, 1, { minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(1, 1) });
@@ -255,14 +246,19 @@ void main(){
 		return t1 > t0;
 	};
 	const tapables = [...mundo.cosas.filter((o) => o.tapa), fichaMolino];
-	function velar(dt, yo) {
-		const h = altura(yo.x, yo.y);
+	/** `quienes`: puntos que siempre deben verse (quien juega y, peleando, el rival). */
+	function velar(dt, quienes) {
 		for (const o of tapables) {
-			const x = o.x - yo.x;
-			const z = o.y - yo.y;
-			const delante = s * x + c * z;
 			let si = false;
-			if (delante > -2.4 && delante < 11 && Math.abs(c * x - s * z) < 5) si = [0.5, 1.15, 1.75].some((k) => tapa(o, yo.x, h + k, yo.y));
+			for (const q of quienes) {
+				const x = o.x - q.x;
+				const z = o.y - q.y;
+				const delante = s * x + c * z;
+				if (!si && delante > -2.4 && delante < 11 && Math.abs(c * x - s * z) < 5) {
+					const h = altura(q.x, q.y);
+					si = [0.5, 1.15, 1.75].some((k) => tapa(o, q.x, h + k, q.y));
+				}
+			}
 			let v = velos.get(o);
 			if (!si && !v) continue;
 			if (!v) {
@@ -309,6 +305,7 @@ void main(){
 	// --- Cámara -----------------------------------------------------------------------------------------------
 	const donde = new T.Vector3(1e9, 0, 0);
 	let unidad = 0.05;
+	let acerca = 0;
 	const est = { ocaso: false };
 	function medir(ancho, alto, mitad) {
 		r.setSize(ancho, alto, false);
@@ -339,11 +336,20 @@ void main(){
 	iluminar(false);
 	/** Mira a un punto. Alinea la cámara a los píxeles del arte para que el paisaje no tiemble. */
 	function mirar(x, y, sube) {
+		const k = pelea.camara;
+		// En los golpes la cámara se acerca un poco; el resto del tiempo cada píxel queda en su sitio.
+		acerca += ((pelea.activa ? k.cerca : 0) - acerca) * 0.12;
+		const zoom = 1 + acerca + (pelea.activa ? k.golpe : 0);
+		if (Math.abs(cam.zoom - zoom) > 0.0005) {
+			cam.zoom = Math.abs(zoom - 1) < 0.002 ? 1 : zoom;
+			cam.updateProjectionMatrix();
+		}
 		centro.set(x, sube, y);
 		for (const eje of [DERECHA, ARRIBA]) {
 			const n = centro.dot(eje);
 			centro.addScaledVector(eje, Math.round(n / unidad) * unidad - n);
 		}
+		if (pelea.activa && (k.dx || k.dy)) centro.addScaledVector(DERECHA, Math.round(k.dx / unidad) * unidad).addScaledVector(ARRIBA, Math.round(k.dy / unidad) * unidad);
 		cam.position.copy(centro).addScaledVector(DIR, 1.3);
 		cam.up.set(0, 1, 0);
 		cam.lookAt(centro);
@@ -357,12 +363,11 @@ void main(){
 	}
 
 	const medida = { llamadas: 0, triangulos: 0 };
-	const golpe = { vida: 4, rival: 4, yo: -9, piedra: -9 };
 	let t = 0;
-	const pintar = (figura, m) => figura.traverse((q) => q.isMesh && (q.material = m));
 	return {
 		vecinos,
 		viajero,
+		pelea,
 		medir,
 		iluminar,
 		mirar,
@@ -387,7 +392,7 @@ void main(){
 		},
 		/** Punto de pantalla (de -1 a 1) → dónde se tocó el suelo, contando alturas. */
 		tocar(nx, ny) {
-			const p = new T.Vector3().copy(centro).addScaledVector(DERECHA, nx * cam.right).addScaledVector(ARRIBA, ny * cam.top);
+			const p = new T.Vector3().copy(centro).addScaledVector(DERECHA, (nx * cam.right) / cam.zoom).addScaledVector(ARRIBA, (ny * cam.top) / cam.zoom);
 			// Se baja por el rayo hasta dar con el suelo.
 			for (let h = 4.4; h > HONDO - 0.1; h -= 0.06) {
 				const k = (h - p.y) / HACIA.y;
@@ -401,7 +406,7 @@ void main(){
 		/** Dónde se ve en pantalla (de -1 a 1) un punto del mapa. */
 		enPantalla(x, y, h = 0) {
 			const p = new T.Vector3(x, altura(x, y) + h, y).sub(centro);
-			return { x: p.dot(DERECHA) / cam.right, y: p.dot(ARRIBA) / cam.top };
+			return { x: (p.dot(DERECHA) / cam.right) * cam.zoom, y: (p.dot(ARRIBA) / cam.top) * cam.zoom };
 		},
 		cuadro(dt, yo, partida, lugares) {
 			t += dt;
@@ -413,9 +418,12 @@ void main(){
 				rueda.rotation.x += dt * 0.9;
 				aspas.rotation.z -= dt * 0.62;
 			} else aspas.rotation.z = 0.41 + 0.03 * Math.sin(t * 0.7);
-			piedra.plantada = partida.combate ? [CLARO[0] + 0.5, CLARO[1] + 0.35 - partida.distancia * 1.05 - 0.35] : null;
-			viajero.actualizar(dt, yo, t, partida.combate);
-			for (const v of vecinos) v.actualizar(dt, yo);
+			if (pelea.activa) {
+				pelea.actualizar(dt, t);
+				[yo.x, yo.y] = [pelea.actores.yo.x, pelea.actores.yo.y];
+				[piedra.x, piedra.y] = [pelea.actores.piedra.x, pelea.actores.piedra.y];
+			} else viajero.actualizar(dt, yo, t);
+			for (const v of vecinos) if (!(pelea.activa && v === piedra)) v.actualizar(dt, yo);
 			sombra(0, yo.x, yo.y, 0.44);
 			vecinos.forEach((v, i) => sombra(i + 1, v.x, v.y, v.r.radio));
 			sombras.instanceMatrix.needsUpdate = true;
@@ -435,43 +443,8 @@ void main(){
 				aro.position.set(x, altura(x, y) + 0.06, y);
 				aro.scale.setScalar(1 + 0.12 * Math.sin(t * 6));
 			}
-			// Entrenamiento: alcance, golpe anunciado, vida del rival y destello al recibir.
-			const fase = partida.turno % 3;
-			const [alcance, peligro] = duelo;
-			alcance.visible = partida.combate;
-			peligro.visible = partida.combate && fase !== 1 && partida.distancia === 1;
-			if (partida.combate) {
-				alcance.position.set(CLARO[0] + 0.5, TERRAZA + 0.05, CLARO[1] - 0.55);
-				alcance.material.color.set(fase === 1 && partida.distancia === 2 ? 0xffc94d : 0x7ff5e4);
-				peligro.position.set(CLARO[0] + 0.5, TERRAZA + 0.05, CLARO[1] + 0.5);
-				peligro.material.color.set(0xf0503c);
-				peligro.material.opacity = (fase === 2 ? 0.62 : 0.42) + Math.sin(t * 6) * 0.12;
-			}
-			if (partida.rival < golpe.rival) golpe.piedra = t;
-			if (partida.vida < golpe.vida) golpe.yo = t;
-			[golpe.vida, golpe.rival] = [partida.vida, partida.rival];
-			pintar(piedra.figura, t - golpe.piedra < 0.14 ? destello : plano);
-			pintar(viajero.figura, t - golpe.yo < 0.14 ? destello : plano);
-			if (t - golpe.yo < 0.25) piedra.figura.position.z += 0.4;
-			puntos.visible = partida.combate;
-			if (partida.combate)
-				for (let i = 0; i < 4; i++) {
-					temp.position.set(piedra.x, TERRAZA + 2.75, piedra.y).addScaledVector(DERECHA, (i - 1.5) * 0.34);
-					temp.rotation.set(0, GIRO, 0);
-					temp.scale.set(0.3, 0.3, 0.06);
-					temp.updateMatrix();
-					puntos.setMatrixAt(i, temp.matrix);
-					puntos.setColorAt(i, new T.Color(0x371332));
-					temp.position.addScaledVector(HACIA, 0.2);
-					temp.scale.set(0.2, 0.2, 0.06);
-					temp.updateMatrix();
-					puntos.setMatrixAt(i + 4, temp.matrix);
-					puntos.setColorAt(i + 4, new T.Color(i < partida.rival ? 0xf0503c : 0x8d6871));
-				}
-			puntos.instanceMatrix.needsUpdate = true;
-			if (puntos.instanceColor) puntos.instanceColor.needsUpdate = true;
 			vida(dt, { y: centro.z, alto: cam.top * FONDO }, est.ocaso, abierta);
-			velar(dt, yo);
+			velar(dt, pelea.activa ? [yo, piedra] : [yo]);
 			r.setRenderTarget(destino);
 			r.render(escena, cam);
 			[medida.llamadas, medida.triangulos] = [r.info.render.calls, r.info.render.triangles];

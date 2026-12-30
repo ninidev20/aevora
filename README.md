@@ -32,6 +32,8 @@ El pueblo entero, replanteado para 3D: terraza al norte con cascada, molino al p
 - `trazado.ts` decide alturas, agua, caminos, lugares y por dónde se camina. Usa las anclas, la partida y el guardado de siempre. El trazado es propuesta de Klarihel.
 - `piezas.js` usa los modelos de Arais sin cambiarles el diseño y suma los que faltaban (rueda, horno, piedra con cristales, cerezo, manzano, cercas, muelle, bote y otros). `fundir` quita las caras que la cámara nunca ve.
 - `terreno.js` arma el suelo, los cortes de piedra y las escaleras; `escena.js` dibuja con el acabado C · Suave; `vida.js` y `gente.js` mueven el agua, el aire, los vecinos y los animales.
+- **La pelea del sendero** (opcional, tarjeta del arco): por turnos y casillas en el mismo mapa. `src/nucleo/pelea.ts` son solo reglas, sin azar ni reloj: recibe estado y orden, y devuelve el estado nuevo con la lista de sucesos. `pelea3d.js` los cuenta en la escena; `combate.ts` une toques, teclas, reloj y guardado (`3d.aevora.practica`). Arriba de `pelea.ts` dice qué decidió Ricardo y qué es propuesta por probar.
+- Teclas por posición: W A S D o flechas mueven una casilla, 1 a 6 apuntan, Espacio pega o termina el turno, Q cubrirse, E pan, R poción, F ficha del rival, Esc suelta.
 - `bun run dev` y abrir `/aevora/pueblo.html`. `bun run pagina` lo deja en un solo archivo (`salida/pueblo.html`). `pruebas/navegador/pueblo3d.mjs` lo recorre con dedos en Chrome (GitHub Actions).
 
 ## Desarrollo

@@ -1,6 +1,6 @@
 // El pueblo en 3D en un Chrome de verdad, con pantalla de celular y dedos: caminar tocando, arrastrar,
-// pellizcar, minimapa, hablar, hornear, abrir la compuerta, diario, folio, traje, ocaso, entrenamiento
-// y guardado. También metido en un marco, como lo abre la app de Claude.
+// pellizcar, minimapa, hablar, hornear, abrir la compuerta, diario, folio, traje, ocaso, la pelea
+// del sendero (con dedos y con teclado) y guardado. También metido en un marco, como lo abre la app de Claude.
 // Se corre en GitHub Actions: bun run pagina && node pruebas/navegador/pueblo3d.mjs
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -69,6 +69,153 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 		const fuera = cajas.filter((q) => q[1] < -0.5 || q[2] > w + 0.5);
 		prueba(`nada se sale de la pantalla (${que})`, !fuera.length, fuera.length ? JSON.stringify(fuera) : '');
 	};
+
+	/** La pelea del sendero, de verdad: tocar para moverse, apuntar, pegar, aguantar, ganar, perder y salir. */
+	const vista = () => f.evaluate(() => { const v = window.muestra.combate.vista; return v && { fin: v.fin, ocupada: v.ocupada, hab: v.hab, segundos: v.segundos, p: v.p, previa: v.previa, practica: window.muestra.combate.practica }; });
+	const libre = () => f.waitForFunction(() => { const v = window.muestra.combate.vista; return v && !v.ocupada && (v.fin || v.p.de === 'yo'); }, null, { polling: 100 });
+	const ser = (v, id) => v.p.seres.find((s) => s.id === id);
+	/** Cambia algo de la pelea para no jugarla entera: solo en la prueba. */
+	const forzar = (q) => f.evaluate((q) => { const c = window.muestra.combate; const p = c.vista.p; for (const [k, v] of Object.entries(q.seres ?? {})) Object.assign(p.seres.find((s) => s.id === k), v); if ('intento' in q) p.intento = q.intento; c.elegir('tajo'); c.elegir(null); }, q);
+	const enCampo = (x, y, alto = 0) => f.evaluate(([x, y, a]) => { return window.muestra.pantallaDe(x + 0.5, y + 0.5, a); }, [x, y, alto]);
+	const cerrojo = async (sel) => { await f.click(sel); await p.waitForTimeout(120); };
+	/** Congela el dibujo justo en el golpe y le toma la foto. */
+	const instante = async (n, desde = 0.02) => {
+		await f.evaluate((d) => new Promise((ya) => { const fin = performance.now() + 9000; const ver = () => (window.muestra.escena.pelea.camara.sacude > d || performance.now() > fin ? ((window.muestra.pausa.quieto = true), ya()) : requestAnimationFrame(ver)); ver(); }), desde);
+		await p.waitForTimeout(60);
+		await foto(p, `${nombre}-${n}`);
+		await f.evaluate(() => (window.muestra.pausa.quieto = false));
+	};
+	async function probarPelea() {
+		await ir('arco_pueblo');
+		await boton('Observar');
+		prueba('observar enseña su ficha sin pelear', /Aguante/.test(await f.textContent('[role=dialog]')) && !(await vista()));
+		await dentro('ficha');
+		await foto(p, `${nombre}-ficha`);
+		await boton('Cerrar');
+		await boton('Pelear');
+		await libre();
+		await dentro('pelea');
+		await foto(p, `${nombre}-pelea-1`);
+		let v = await vista();
+		const tapado = await f.evaluate(() => { const m = window.muestra; return m.campo.casillas.filter(([x, y]) => { const q = m.pantallaDe(x + 0.5, y + 0.5); return document.elementFromPoint(q.x, q.y)?.id !== 'pueblo'; }).map(String); });
+		prueba('casi todo el campo se ve y se puede tocar', tapado.length <= 12, `${tapado.length} tapadas: ${tapado.join(' ')}`);
+		const mal = await f.evaluate(() => { const m = window.muestra; const r = document.querySelector('#pueblo').getBoundingClientRect(); return m.campo.casillas.filter(([x, y]) => { const q = m.pantallaDe(x + 0.5, y + 0.5); const w = m.escena.tocar(((q.x - r.left) / r.width) * 2 - 1, 1 - ((q.y - r.top) / r.height) * 2); return Math.floor(w.x) !== x || Math.floor(w.y) !== y; }).map(String); });
+		// Las que quedan justo detrás de una peña no se ven: ahí se toca la peña.
+		const detras = mal.filter((k) => { const [x, y] = k.split(',').map(Number); return ![[36, 10], [35, 10], [35, 11], [40, 6], [41, 6], [41, 5], [41, 12]].some(([a, b]) => a >= x - 1 && a - x <= 1 && b > y && b - y <= 2); });
+		prueba('tocar cada casilla que se ve, también las altas, da en ella', !detras.length && mal.length < 9, mal.join(' '));
+		// Moverse.
+		const yo = ser(v, 'yo');
+		const a = [yo.x, yo.y - 1];
+		if (movil) {
+			const q = await enCampo(...a);
+			await tocar(q.x, q.y);
+		} else await p.keyboard.press('KeyW');
+		await p.waitForTimeout(100);
+		await libre();
+		v = await vista();
+		prueba(movil ? 'tocar una casilla mueve y gasta pasos' : 'la tecla de arriba mueve una casilla', String([ser(v, 'yo').x, ser(v, 'yo').y]) === String(a) && v.p.pasos === 3, `${a} ${v.p.pasos}`);
+		// Apuntar y pegar con lo que llegue.
+		if (!movil) {
+			// Desde lejos avisa; un paso más y ya llega.
+			await p.keyboard.press('Digit3');
+			await p.waitForTimeout(300);
+			prueba('si no llega, lo dice', /no llega/.test(await f.textContent('.consejo')));
+			for (let i = 0; i < 3 && !(await vista()).previa; i++) {
+				await p.keyboard.press('KeyW');
+				await p.waitForTimeout(100);
+				await libre();
+				await p.keyboard.press('Digit3');
+				await p.waitForTimeout(300);
+			}
+		}
+		if (movil) {
+			for (let i = 0; i < 4; i++) {
+				const r = ser(v, 'piedra');
+				const q = await enCampo(r.x, r.y, 0.9);
+				await tocar(q.x, q.y);
+				await p.waitForTimeout(250);
+				if ((await vista()).previa) break;
+				await f.evaluate(() => window.muestra.combate.paso(0, -1));
+				await libre();
+			}
+		}
+		await p.waitForTimeout(400);
+		v = await vista();
+		prueba('apunta y dice cuánto daño haría', !!v.previa && !!v.hab, JSON.stringify(v.previa));
+		await dentro('apuntando');
+		await foto(p, `${nombre}-pelea-2`);
+		if (v.previa) {
+			const antes = ser(v, 'piedra').vida;
+			if (movil) await cerrojo('.pegar');
+			else await p.keyboard.press('Space');
+			await instante('golpe-1');
+			await libre();
+			const d = await vista();
+			prueba('el golpe quita lo que decía', ser(d, 'piedra').vida === antes - v.previa.daño, `${antes} − ${v.previa.daño}`);
+			prueba('pegar entrena el ataque', d.practica.ataque >= 1);
+		}
+		// El rival juega y se aguanta.
+		if (movil) await cerrojo('button:has-text("Terminar turno")');
+		else await p.keyboard.press('Space');
+		await p.waitForTimeout(700);
+		await foto(p, `${nombre}-rival`);
+		await libre();
+		v = await vista();
+		prueba('después de la piedra vuelve tu turno', v.p.turno === 2 && v.p.pasos === 4 && v.segundos > 50);
+		await forzar({ intento: { tipo: 'lluvia', faltan: 2, dir: [0, 0], linea: [], piezas: [0, 2] } });
+		await p.waitForTimeout(400);
+		await foto(p, `${nombre}-conjuro`);
+		await cerrojo('.quien');
+		await dentro('mi ficha');
+		await foto(p, `${nombre}-mi-ficha`);
+		await boton('Cerrar');
+		// La piedra juega sus turnos de verdad hasta que conjura.
+		await forzar({ intento: null, seres: { yo: { vida: 60 } } });
+		for (let i = 0; i < 8 && (await vista()).p.intento?.tipo !== 'lluvia' && !(await vista()).fin; i++) {
+			await f.evaluate(() => { const c = window.muestra.combate; c.vista.p.seres[0].vida = 60; c.ordenar({ t: 'terminar' }); });
+			await libre();
+		}
+		prueba('la piedra conjura por su cuenta y lo avisa', (await vista()).p.intento?.tipo === 'lluvia' && /Conjura/.test(await f.textContent('.consejo')));
+		await p.waitForTimeout(500);
+		await foto(p, `${nombre}-conjuro-real`);
+		// Un tajo y una embestida, congelados en el golpe.
+		await forzar({ intento: null });
+		for (const h of ['tajo', 'embestida']) {
+			const hecho = await f.evaluate((h) => { const c = window.muestra.combate; const p = c.vista.p; const [a, r] = p.seres; p.accion = true; p.pasos = 4; a.mana = 12; const k = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => [r.x + x, r.y + y]); for (const [x, y] of k) if ((x === a.x && y === a.y) || c.ordenar({ t: 'mover', a: [x, y] })) return true; return false; }, h);
+			await libre();
+			if (hecho && (await f.evaluate((h) => { const c = window.muestra.combate; const r = c.vista.p.seres[1]; return c.ordenar({ t: 'usar', hab: h, en: [r.x, r.y] }); }, h))) await instante(h);
+			await libre();
+		}
+		// Se gana…
+		await forzar({ intento: null, seres: { piedra: { vida: 1, estados: [] }, yo: { mana: 12 } } });
+		for (let i = 0; i < 6 && !(v = await vista()).fin; i++) {
+			await f.evaluate(() => { const c = window.muestra.combate; const r = c.vista.p.seres[1]; for (const h of ['flecha', 'chispa', 'flecha-raiz', 'tajo', 'embestida']) if (c.ordenar({ t: 'usar', hab: h, en: [r.x, r.y] })) return; c.ordenar({ t: 'terminar' }); });
+			await libre();
+		}
+		prueba('se gana', v.fin === 'gana' || (await vista()).fin === 'gana');
+		await dentro('ganar');
+		await foto(p, `${nombre}-gana`);
+		prueba('ganar queda en la partida y en el diario', await f.evaluate(() => { const q = window.muestra.sesion.estado.partida; return q.victorias === 1 && q.diario.includes('duelo') && !q.combate; }));
+		// …se pierde…
+		await boton('Otra vez');
+		await libre();
+		prueba('otra vez: vuelve entera y más fuerte', ser(await vista(), 'piedra').vidaMax > 116);
+		await forzar({ intento: { tipo: 'lluvia', faltan: 1, dir: [0, 0], linea: [], piezas: [0, 1, 2] }, seres: { yo: { vida: 1 } } });
+		await cerrojo('button:has-text("Terminar turno")');
+		await instante('lluvia');
+		await libre();
+		prueba('se pierde', (await vista()).fin === 'pierde');
+		await foto(p, `${nombre}-pierde`);
+		const pr = (await vista()).practica;
+		// …y se retira uno.
+		await boton('Otra vez');
+		await libre();
+		await boton('Retirarse');
+		await f.waitForFunction(() => !window.muestra.combate.vista);
+		prueba('retirarse no quita nada y deja caminar', await f.evaluate((q) => { const m = window.muestra; const c = m.yo.casilla; const g = JSON.parse(localStorage.getItem('3d.aevora.practica')); return !m.mapa.bloqueada(...c) && g.ataque === q.ataque && g.aguante === q.aguante; }, pr), JSON.stringify(pr));
+		await p.waitForTimeout(600);
+		await foto(p, `${nombre}-sendero`);
+	}
 
 	const nitido = await f.evaluate((d) => { const q = document.querySelector('#pueblo'); return (q.getBoundingClientRect().width * d) / q.width; }, dpr);
 	prueba('cada píxel del arte mide un número entero', Math.abs(nitido - Math.round(nitido)) < 0.001, String(nitido));
@@ -147,17 +294,7 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 		await dentro('folio');
 		await foto(p, `${nombre}-folio`);
 		await f.click('[data-foco]');
-		await ir('arco_pueblo');
-		await boton('Entrenar');
-		await boton('Empezar');
-		await quieto();
-		await p.waitForTimeout(1500);
-		await dentro('entrenamiento');
-		await foto(p, `${nombre}-sendero`);
-		await boton('Atacar');
-		prueba('el golpe le quita vida al rival', (await f.evaluate(() => window.muestra.sesion.estado.partida.rival)) === 2);
-		await boton('Retirarse');
-		await f.click('button:has-text("Volver")');
+		await probarPelea();
 		for (const [n, x, y] of [['cascada', 21, 33], ['puente', 15, 40], ['barrio', 49, 16], ['huerto', 66, 45], ['plaza', 38, 41], ['tapado', 51, 26]]) {
 			await saltar(x, y);
 			await p.waitForTimeout(1300);
@@ -176,6 +313,7 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 		await boton('Traje');
 	}
 	if (nombre === '320') {
+		await probarPelea();
 		await f.click('nav button:has-text("Ir a")');
 		await boton('Más lugares');
 		await dentro('más lugares');

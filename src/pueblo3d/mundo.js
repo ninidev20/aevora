@@ -1,7 +1,7 @@
 // Junta el terreno y todo lo colocado en listas listas para dibujar. No usa la pantalla: así lo
 // comparten el juego (escena.js), las pruebas y las vistas de trabajo.
 import * as T from 'three';
-import { ARCO, azar, AGUA, crearPueblo, H, HONDO, nivel, PUENTES, rio, suelo, TERRAZA, W } from './trazado.ts';
+import { ARCO, azar, AGUA, crearPueblo, H, HONDO, nivel, PENAS, PUENTES, rio, suelo, TERRAZA, W } from './trazado.ts';
 import { armarTerreno, pintarSuelo } from './terreno.js';
 
 const G = Math.PI / 2;
@@ -25,6 +25,7 @@ export function colocar(pueblo) {
 	}
 	poner('arco', ARCO.x, ARCO.y, TERRAZA, 0, 1, true);
 	for (const [k, id] of ['espada', 'ballesta', 'baculo'].entries()) poner(id, 41.8 + k * 0.82, 9.35, TERRAZA + 0.08);
+	for (const [x, y, n] of PENAS) poner(`pena-${n}`, x + 0.5, y + 0.5, TERRAZA);
 	poner('canaleta', 28.5, 24.75, TERRAZA);
 	for (const p of PUENTES) {
 		const h = nivel(p.x + (p.a >> 1), p.y - 1 < 0 ? p.y : p.y - 1);
@@ -43,6 +44,7 @@ export function colocar(pueblo) {
 	// Hierbas, flores, juncos y nenúfares.
 	for (let y = -4; y < H + 4; y++)
 		for (let x = -4; x < W + 4; x++) {
+			if (PENAS.some((p) => p[0] === x && p[1] === y)) continue;
 			const c = suelo(x + 0.5, y + 0.5);
 			const r = azar(x, y, 71);
 			const px = x + 0.2 + azar(x, y, 72) * 0.6;

@@ -148,6 +148,14 @@ export function crearSesion(o: OpcionesSesion) {
 			return r;
 		},
 
+		/** Cambia la partida desde fuera (la pelea en 3D: pan comido, victorias) y la guarda. */
+		anotar(f: (p: Partida) => void) {
+			const partida = structuredClone(e.partida);
+			f(partida);
+			cambiar({ partida, acciones: accionesEn(partida, e.ancla) });
+			persistir();
+		},
+
 		abrir(panel: Panel) {
 			if (panel === 'folio' && e.ancla !== 'mesa_molino') return;
 			if (e.partida.combate) return;

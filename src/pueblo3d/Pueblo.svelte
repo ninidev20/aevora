@@ -5,9 +5,11 @@
 	import { CERCA, type Estado, type Sesion } from '../juego/sesion';
 	import { NOMBRES, pista } from '../nucleo/partida';
 	import Diario from '../interfaz/Diario.svelte';
-	import Duelo from '../interfaz/Duelo.svelte';
 	import Folio from '../interfaz/Folio.svelte';
+	import type { Combate, Vista } from './combate';
 	import type { Minimapa } from './minimapa';
+	import Ficha from './Ficha.svelte';
+	import Pelea from './Pelea.svelte';
 	import { RINCONES } from './trazado';
 
 	interface Props {
@@ -17,10 +19,13 @@
 		irEnMini: (u: number, v: number) => void;
 		vestir: (v: number) => void;
 		cambiarHora: () => boolean;
-		gustos: { traje: number; ocaso: boolean };
+		callar: () => boolean;
+		combate: Combate;
+		pelear: () => void;
+		gustos: { traje: number; ocaso: boolean; mudo: boolean };
 		ir: (c: [number, number]) => void;
 	}
-	let { sesion, zoom, mini, irEnMini, vestir, cambiarHora, gustos, ir }: Props = $props();
+	let { sesion, zoom, mini, irEnMini, vestir, cambiarHora, callar, combate, pelear, gustos, ir }: Props = $props();
 	// svelte-ignore state_referenced_locally
 	let e: Estado = $state(sesion.estado);
 	$effect(() => {
@@ -32,19 +37,29 @@
 	let traje = $state(gustos.traje);
 	// svelte-ignore state_referenced_locally
 	let ocaso = $state(gustos.ocaso);
+	// svelte-ignore state_referenced_locally
+	let mudo = $state(gustos.mudo);
+	// svelte-ignore state_referenced_locally
+	let pelea: Vista | null = $state.raw(combate.vista);
+	$effect(() => {
+		const quitar = combate.subscribe((v) => (pelea = v));
+		return () => void quitar();
+	});
+	let ficha: string | null = $state(null);
+	// Tocar al rival sin nada que hacerle abre su ficha.
+	$effect(() => {
+		const ver = (ev: Event) => (ficha = (ev as CustomEvent<string>).detail);
+		addEventListener('ficha', ver);
+		return () => removeEventListener('ficha', ver);
+	});
 	let ropero = $state(false);
 	let mas = $state(false);
-	let confirmar = $state(false);
-	$effect(() => {
-		if (e.ancla !== 'arco_pueblo') confirmar = false;
-	});
 	/** El panel recibe el foco al abrirse y lo devuelve al cerrarse. */
 	function foco(el: HTMLElement) {
 		const antes = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		void tick().then(() => el.querySelector<HTMLElement>('[data-foco]')?.focus({ preventScroll: true }));
 		return () => antes?.isConnected && antes.focus({ preventScroll: true });
 	}
-	const accion = (a: string) => (a === 'Entrenar' ? (confirmar = true) : sesion.actuar(a));
 	function tocarMini(ev: MouseEvent) {
 		const c = ev.currentTarget as HTMLCanvasElement;
 		const r = c.getBoundingClientRect();
@@ -52,8 +67,9 @@
 	}
 	function tecla(ev: KeyboardEvent) {
 		if (ev.key !== 'Escape') return;
-		if (ropero) ropero = false;
-		else if (confirmar) confirmar = false;
+		if (ficha) ficha = null;
+		else if (pelea) pelea.hab && combate.elegir(null);
+		else if (ropero) ropero = false;
 		else if (e.panel) sesion.cerrar();
 		else if (e.cerca) sesion.mostrarCerca(false);
 	}
@@ -70,6 +86,9 @@
 <svelte:window onkeydown={tecla} />
 
 <div class="todo">
+{#if pelea}
+	<Pelea v={pelea} {combate} {ficha} verFicha={(id) => (ficha = id)} {mudo} callar={() => (mudo = callar())} otra={() => (combate.cerrar(), pelear())} />
+{:else}
 	<header>
 		<h1>Aevora</h1>
 		<p>El pueblo del molino</p>
@@ -94,13 +113,7 @@
 		</div>
 	</div>
 
-	{#if e.panel === 'duelo'}
-		<div class="abajo">
-			<div class="caja" role="region" aria-label="Entrenamiento del sendero" {@attach foco}>
-				<Duelo partida={e.partida} anuncio={e.anuncio} turno={e.turno} actuar={(a: string) => sesion.actuar(a)} cerrar={() => sesion.cerrar()} />
-			</div>
-		</div>
-	{:else if !e.panel}
+	{#if !e.panel}
 		<div class="abajo">
 			{#if e.aviso}
 				<section class="caja aviso" role="status">
@@ -120,7 +133,7 @@
 					<h2 id="cerca">¿A dónde vamos?</h2>
 					<p>Toca el suelo para caminar. Donde flota una gema turquesa hay algo que hacer.</p>
 					<div class="opciones pares">
-						{#each CERCA as c (c.ancla)}<button type="button" onclick={() => sesion.irA(c.ancla)}>{c.texto}</button>{/each}
+						{#each CERCA as c (c.ancla)}<button type="button" onclick={() => sesion.irA(c.ancla)}>{c.texto === 'Entrenar' ? 'Pelear' : c.texto}</button>{/each}
 					</div>
 					<div class="opciones rincones">
 						{#if mas}
@@ -133,19 +146,19 @@
 			{:else if e.ancla}
 				<section class="caja" aria-labelledby="lugar">
 					<h2 id="lugar">{NOMBRES[e.ancla]}</h2>
-					{#if confirmar}
-						<p>¿Empezar el entrenamiento? Puedes retirarte cuando quieras sin perder nada.</p>
+					{#if e.ancla === 'arco_pueblo'}
+						<p>La piedra con cristales cuida el claro. Puedes mirarla, pasar de largo o pelear: si pierdes o te retiras, no pierdes nada.</p>
 					{:else if e.anuncio}
 						{#key e.turno}<p role="status">{e.anuncio}</p>{/key}
 					{:else if e.ancla === 'horno'}
 						<p>{pista(e.partida)}</p>
 					{/if}
 					<div class="opciones">
-						{#if confirmar}
-							<button type="button" onclick={() => { confirmar = false; sesion.actuar('Entrenar'); }}>Empezar</button>
-							<button type="button" class="suave" onclick={() => (confirmar = false)}>Ahora no</button>
+						{#if e.ancla === 'arco_pueblo'}
+							<button type="button" onclick={pelear}>Pelear</button>
+							<button type="button" class="suave" onclick={() => (ficha = 'piedra')}>Observar</button>
 						{:else}
-							{#each e.acciones as a (a)}<button type="button" onclick={() => accion(a)}>{a}</button>{/each}
+							{#each e.acciones as a (a)}<button type="button" onclick={() => sesion.actuar(a)}>{a}</button>{/each}
 						{/if}
 					</div>
 				</section>
@@ -167,6 +180,10 @@
 			</div>
 		</div>
 	{/if}
+{/if}
+{#if ficha}
+	<Ficha id={ficha} {combate} v={pelea} victorias={e.partida.victorias} cerrar={() => (ficha = null)} {foco} />
+{/if}
 </div>
 
 <style>
