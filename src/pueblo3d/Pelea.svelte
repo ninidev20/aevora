@@ -547,7 +547,13 @@
 	}
 	@media (min-width: 900px) {
 		.mando .caja {
-			width: 560px;
+			width: 620px;
+		}
+		.cosas {
+			grid-template-columns: 1.3fr 1fr 1.05fr 1.9fr;
+		}
+		.caja .cosas button span {
+			white-space: nowrap;
 		}
 		.caja .hab,
 		.caja .cosas button {
