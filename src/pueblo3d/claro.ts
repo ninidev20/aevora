@@ -132,7 +132,11 @@ export const COSAS_CLARO: readonly Dato[] = [
 	['farol', 122.4, 33.6],
 	['espantapajaros', 125.4, 36.4, -0.3],
 	['tocon', 111.4, 31.8],
-	['roca', 129.6, 27.6, 1]
+	['roca', 129.6, 27.6, 1],
+	// Tres rocas para cubrirse en el prado de la manada.
+	['roca', 115.5, 28.5, 0.7, 0.8],
+	['roca', 116.5, 31.5, 2.1, 0.8],
+	['roca', 120.5, 30.5, 1.2, 0.8]
 ];
 
 export const RINCONES_CLARO: readonly { id: string; nombre: string; tile: [number, number] }[] = [
@@ -142,6 +146,12 @@ export const RINCONES_CLARO: readonly { id: string; nombre: string; tile: [numbe
 	{ id: 'runas', nombre: 'Claro de las runas', tile: [122, 16] },
 	{ id: 'flores', nombre: 'Campo de flores', tile: [119, 33] }
 ];
+/** El prado de la manada: ahí las flores quedan ralas para que se lean las casillas. */
+export const PRADO = { x0: 113, y0: 25, x1: 121, y1: 33 };
+export const enPrado = (x: number, y: number) => {
+	const { x0, y0, x1, y1 } = PRADO;
+	return x >= x0 && x <= x1 && y >= y0 && y <= y1 && Math.min(x - x0, x1 - x) + Math.min(y - y0, y1 - y) > 1;
+};
 /** Donde el campo florece tupido. */
 export const enFlores = (x: number, y: number) => ((x - 120) / 9.5) ** 2 + ((y - 33.4) / 6) ** 2 < 1;
 

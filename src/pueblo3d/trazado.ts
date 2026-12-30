@@ -5,7 +5,7 @@
 import { Mapa, type Ancla, type DatosMundo } from '../nucleo/mapa';
 
 import { AGUA, aTramo, azar, HONDO, ruido, TERRAZA } from './base';
-import { bosqueClaro, CENTRO, COSAS_CLARO, nivelClaro, PASO, RINCONES_CLARO, sueloClaro } from './claro';
+import { bosqueClaro, CENTRO, COSAS_CLARO, enPrado, nivelClaro, PASO, PRADO, RINCONES_CLARO, sueloClaro } from './claro';
 export { AGUA, azar, HONDO, ruido, TERRAZA };
 
 /** Ancho del pueblo; de ahí al este sigue la zona de la fuente al claro (claro.ts). */
@@ -369,6 +369,13 @@ export const enCampo = (x: number, y: number) => {
 	if (x < x0 || y < y0 || x > x1 || y > y1) return false;
 	return Math.min(x - x0, x1 - x) + Math.min(y - y0, y1 - y) > 1;
 };
+
+/** Los dos sitios donde se pelea, en el mismo mapa por el que se camina. */
+export const SITIOS = {
+	arco: { ...CAMPO, dentro: enCampo, penas: PENAS, suelo: TERRAZA },
+	flores: { ...PRADO, dentro: enPrado, penas: [] as typeof PENAS, suelo: 0 }
+};
+export type Sitio = keyof typeof SITIOS;
 
 /** Las anclas del arco 01 que se usan en el pueblo, en su sitio nuevo. */
 export const ANCLAS: Record<string, [number, number]> = {

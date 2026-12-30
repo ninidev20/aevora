@@ -633,6 +633,83 @@ export function vecino(v) {
 export function criatura(v) {
 	return articulado([['cuerpo', v === 'piedra' || v === 'piedra-rota' ? armar(() => piedra(v === 'piedra-rota')).children : make(7, v).children, [0, 0, 0]]], (String(v).startsWith('piedra') ? 1.05 : [0.69, 0.38, 0.78][v]) * K);
 }
+/** Las criaturas chicas del campo de flores, de la lámina 11 de Arais. En 3D: propuesta de Klarihel. */
+function tortuga() {
+	// Musgo por caparazón, una bellota que ya brotó y patas de galleta.
+	const m = [C.hoja, 0x7aad46, 0x5b9440, 0xa9cf52];
+	ball(m[2], 0, 0.62, -0.1, 1.5, 1.06, 1.62);
+	for (const [x, y, z, w, c] of [[0, 1.02, -0.1, 0.84, 0], [-0.42, 0.86, 0.22, 0.66, 1], [0.44, 0.84, 0.16, 0.68, 0], [-0.4, 0.84, -0.42, 0.7, 0], [0.42, 0.82, -0.46, 0.66, 1], [0, 0.88, 0.36, 0.62, 3], [0.02, 0.8, -0.72, 0.6, 1]]) ball(m[c], x, y, z, w, w * 0.62, w);
+	// La orilla del caparazón, por placas.
+	for (let i = 0; i < 12; i++) {
+		const a = (i / 12) * Math.PI * 2;
+		box(i % 2 ? 0x9a5a44 : 0xb0705a, Math.sin(a) * 0.68, 0.4, -0.1 + Math.cos(a) * 0.74, 0.4, 0.2, 0.2, 0, a);
+	}
+	tube(0x7a4436, 0, 0.3, -0.1, 1.36, 0.16, 1.46);
+	for (const s of lados) for (const t of [0.44, -0.62]) {
+		ball(0xf2c98a, s * 0.56, 0.17, t, 0.42, 0.36, 0.46);
+		ball(0xffe0a8, s * 0.58, 0.08, t + 0.12, 0.34, 0.18, 0.3);
+	}
+	ball(0xf2c98a, 0, 0.3, -1.0, 0.2, 0.18, 0.34);
+	// La bellota y su brote.
+	ball(0xe0a868, 0, 1.36, -0.1, 0.34, 0.4, 0.34);
+	ball(0x9a5a34, 0, 1.52, -0.1, 0.48, 0.24, 0.48);
+	beam(0x5b9440, [0, 1.56, -0.1], [0, 1.88, -0.1], 0.07);
+	for (const s of lados) {
+		const h = ball(s > 0 ? 0xa9cf52 : 0x92bd44, s * 0.17, 1.98, -0.1, 0.38, 0.13, 0.22);
+		h.rotation.z = s * 0.5;
+	}
+}
+function cabezaTortuga() {
+	ball(0xf2c98a, 0, 0.62, 0.92, 0.74, 0.66, 0.66);
+	ball(0xffe0a8, 0, 0.52, 1.02, 0.6, 0.42, 0.52);
+	ball(C.hoja, 0, 0.88, 0.84, 0.72, 0.3, 0.6);
+	ball(0xa9cf52, 0.14, 0.94, 0.92, 0.34, 0.2, 0.36);
+	for (const s of lados) ball(C.carbon, s * 0.19, 0.62, 1.2, 0.12, 0.2, 0.1);
+	for (const s of lados) beam(C.carbon, [s * 0.07, 0.48, 1.27], [0, 0.45, 1.28], 0.045);
+	ball(0xf2c98a, 0, 0.44, 0.62, 0.42, 0.34, 0.5);
+}
+function polilla() {
+	// Un copo de pelusa con antenas de miel.
+	const p = [0xf7ead0, 0xffe6af, 0xe8d3ac];
+	ball(p[0], 0, 0.62, -0.06, 0.82, 0.74, 0.78);
+	for (let i = 0; i < 7; i++) {
+		const a = (i / 7) * Math.PI * 2;
+		ball(p[i % 2 ? 1 : 2], Math.sin(a) * 0.3, 0.44, -0.04 + Math.cos(a) * 0.3, 0.32, 0.36, 0.32);
+	}
+	ball(p[1], 0, 0.44, -0.44, 0.44, 0.4, 0.5);
+	ball(p[0], 0, 1.16, 0.08, 0.84, 0.74, 0.76);
+	ball(p[2], 0, 0.86, 0.06, 0.78, 0.22, 0.72);
+	for (const s of lados) {
+		ball(C.carbon, s * 0.19, 1.16, 0.44, 0.13, 0.2, 0.1);
+		ball(C.rosa, s * 0.3, 1.02, 0.38, 0.13, 0.08, 0.08);
+		beam(0xe08a2c, [s * 0.14, 1.46, 0.1], [s * 0.3, 1.9, 0.16], 0.09);
+		ball(C.amarillo, s * 0.36, 2.02, 0.17, 0.27, 0.36, 0.22);
+		beam(C.carbon, [s * 0.07, 1.02, 0.46], [0, 0.99, 0.47], 0.045);
+		ball(0xe0b98a, s * 0.24, 0.24, 0.16, 0.18, 0.26, 0.18);
+		ball(0xe0b98a, s * 0.2, 0.22, -0.26, 0.18, 0.24, 0.18);
+	}
+}
+function alaPolilla(s) {
+	// Dos hojas con su vena clara: la grande arriba y la chica abajo.
+	const hoja = (x, y, w, h, g, c) => {
+		const m = ball(c, s * x, y, -0.2, w, h, 0.12);
+		m.rotation.z = s * g;
+		const d = [Math.cos(g), Math.sin(g)];
+		const q = (k, l, z = -0.12) => [s * (x + d[0] * w * k - d[1] * h * l), y + d[1] * w * k + d[0] * h * l, z];
+		for (const z of [-0.13, -0.27]) {
+			beam(0xc4e07a, q(-0.46, 0, z), q(0.44, 0, z), 0.07);
+			for (const k of [-0.16, 0.12]) for (const t of lados) beam(0xc4e07a, q(k, 0, z), q(k + 0.17, t * 0.32, z), 0.05);
+		}
+	};
+	hoja(0.86, 1.18, 1.36, 0.8, 0.5, 0x7aad46);
+	hoja(0.62, 0.5, 0.82, 0.52, -0.35, C.hoja);
+}
+export function tortugaMusgo() {
+	return articulado([['cuerpo', armar(tortuga).children, [0, 0, 0]], ['cabeza', armar(cabezaTortuga).children, [0, 0.5, 0.5]]], 0.62 * K);
+}
+export function polillaHojas() {
+	return articulado([['cuerpo', armar(polilla).children, [0, 0, 0]], ['ala0', armar(() => alaPolilla(-1)).children, [-0.24, 0.9, -0.2]], ['ala1', armar(() => alaPolilla(1)).children, [0.24, 0.9, -0.2]]], 0.6 * K);
+}
 export function molino() {
 	const l = [...make(2, 2).children];
 	const aspas = l.splice(-24);
