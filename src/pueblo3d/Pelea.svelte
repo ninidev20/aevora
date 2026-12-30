@@ -536,7 +536,7 @@
 		color: #ffd98a;
 		font-weight: 700;
 	}
-	@media (max-width: 340px) {
+	@media (max-width: 380px) {
 		.resumen {
 			gap: 6px;
 			font-size: 12px;
@@ -550,6 +550,8 @@
 			height: 9px;
 			margin-left: 2px;
 		}
+	}
+	@media (max-width: 340px) {
 		.caja .hab,
 		.caja .cosas button {
 			font-size: 12px;

@@ -52,6 +52,7 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 		alcance: capa(lleno, 0xffd23f, 0.42, 0.045),
 		peligro: capa(lleno, 0xff2a1c, 0.5, 0.05),
 		filo: capa(marco(0.1, 0.46), 0xc81e14, 1, 0.055),
+		pisar: capa(marco(0.13, 0.42), 0x3ff5e2, 1, 0.06),
 		blanco: capa(marco(0.11, 0.47), 0xffd23f, 1, 0.07),
 		ruta: capa(new T.PlaneGeometry(0.26, 0.26).rotateX(-PI / 2), 0xfff6e0, 0.9, 0.065),
 		dedo: capa(marco(0.07, 0.47), 0xffffff, 0.95, 0.075)
@@ -674,7 +675,10 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 		/** Qué casillas se señalan: { mover, alcance, peligro, blanco, ruta, dedo }. */
 		marcar(m) {
 			for (const k of ['mover', 'alcance', 'peligro', 'blanco', 'ruta', 'dedo']) llenar(capas[k], m[k] ?? []);
+			// Donde se puede pisar aunque sea peligroso: marco turquesa dentro del rojo.
+			const malas = new Set((m.peligro ?? []).map(String));
 			llenar(capas.filo, m.peligro ?? []);
+			llenar(capas.pisar, (m.mover ?? []).filter((c) => malas.has(String(c))));
 		},
 		marcarDedo(ruta, dedo) {
 			llenar(capas.ruta, ruta);
