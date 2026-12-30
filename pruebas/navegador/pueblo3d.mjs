@@ -75,7 +75,22 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 	await dentro('ir a');
 	const antes = await donde();
 	prueba('empieza en la entrada del pueblo', String(antes) === '38,66', String(antes));
-	const meta = [antes[0] + 1, antes[1] - 4];
+	// Una casilla cercana que se vea libre, como la elegiría un dedo.
+	const meta = await f.evaluate(([x, y]) => {
+		const m = window.muestra;
+		for (const [a, b] of [[1, -4], [0, -3], [1, -2], [0, -5], [1, -6]]) {
+			const q = m.pantallaDe(x + a + 0.5, y + b + 0.5);
+			if (document.elementFromPoint(q.x, q.y)?.id === 'pueblo') return [x + a, y + b];
+		}
+		return [x, y];
+	}, antes);
+	const visto = await f.evaluate(() => { const m = window.muestra; const q = m.pantallaDe(m.yo.x, m.yo.y, 1); return document.elementFromPoint(q.x, q.y)?.id; });
+	prueba('la tarjeta no tapa al personaje', visto === 'pueblo');
+	if (nombre === '320') {
+		await boton('Más lugares');
+		await dentro('más lugares');
+		await foto(p, '320-lugares');
+	}
 	const q = await f.evaluate(([x, y]) => window.muestra.pantallaDe(x + 0.5, y + 0.5), meta);
 	await tocar(q.x, q.y);
 	await p.waitForTimeout(350);

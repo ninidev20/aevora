@@ -32,7 +32,7 @@ export function crearVida(escena, cosas) {
 	const faroles = de(/^farol/).map((c) => {
 		const cristal = c.id === 'farol-cristal';
 		const p = new T.Vector3(cristal ? 0 : 0.638, cristal ? 2.227 : 1.427, 0).multiplyScalar(K).applyMatrix4(c.matriz);
-		return { p, suelo: c.z, color: cristal ? 0x6fe6e0 : c.id === 'farol' ? 0xffb85c : 0xff9a78 };
+		return { p, suelo: c.z, color: cristal ? 0x4fd0c4 : c.id === 'farol' ? 0xffb85c : 0xff9a78 };
 	});
 	const copas = de(/^(otono|cerezo)$/);
 
@@ -51,10 +51,12 @@ export function crearVida(escena, cosas) {
 	const canal = lote(ACEQUIA.length * 2, caja, 0xa3f6eb, 0.8);
 	const chorro = lote(26, caja, 0xc9fbf7, 0.9);
 	// La luz de los faroles al ocaso: un charco suave en el suelo y un halo.
-	const luz = lote(faroles.length, new T.CircleGeometry(1, 20), 0xffffff, 0.3, { blending: T.AdditiveBlending });
-	const halo = lote(faroles.length, bola, 0xffffff, 0.45, { blending: T.AdditiveBlending });
+	const charco = new T.CircleGeometry(1, 24);
+	charco.setAttribute('color', new T.BufferAttribute(new Float32Array(charco.attributes.position.count * 3).map((_, i) => (i < 3 ? 1 : 0)), 3));
+	const luz = lote(faroles.length, charco, 0xffffff, 0.5, { blending: T.AdditiveBlending, vertexColors: true });
+	const halo = lote(faroles.length, bola, 0xffffff, 0.22, { blending: T.AdditiveBlending });
 	faroles.forEach((f, i) => {
-		poner(luz, i, f.p.x, f.suelo + 0.05, f.p.z, 2.3, 2.3, 1, 0, 0, -PI / 2);
+		poner(luz, i, f.p.x, f.suelo + 0.05, f.p.z, 3, 3, 1, 0, 0, -PI / 2);
 		poner(halo, i, f.p.x, f.p.y, f.p.z, 1.1);
 		luz.setColorAt(i, new T.Color(f.color));
 		halo.setColorAt(i, new T.Color(f.color));

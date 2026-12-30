@@ -33,6 +33,7 @@
 	// svelte-ignore state_referenced_locally
 	let ocaso = $state(gustos.ocaso);
 	let ropero = $state(false);
+	let mas = $state(false);
 	let confirmar = $state(false);
 	$effect(() => {
 		if (e.ancla !== 'arco_pueblo') confirmar = false;
@@ -117,12 +118,16 @@
 			{:else if e.cerca}
 				<section class="caja" aria-labelledby="cerca">
 					<h2 id="cerca">¿A dónde vamos?</h2>
-					<p>Toca el suelo para caminar, o elige un lugar. Donde flota una gema turquesa hay algo que hacer.</p>
+					<p>Toca el suelo para caminar. Donde flota una gema turquesa hay algo que hacer.</p>
 					<div class="opciones pares">
 						{#each CERCA as c (c.ancla)}<button type="button" onclick={() => sesion.irA(c.ancla)}>{c.texto}</button>{/each}
 					</div>
 					<div class="opciones rincones">
-						{#each RINCONES as r (r.id)}<button type="button" class="suave" onclick={() => ir(r.tile)}>{r.nombre}</button>{/each}
+						{#if mas}
+							{#each RINCONES as r (r.id)}<button type="button" class="suave" onclick={() => ir(r.tile)}>{r.nombre}</button>{/each}
+						{:else}
+							<button type="button" class="suave" onclick={() => (mas = true)}>Más lugares</button>
+						{/if}
 					</div>
 				</section>
 			{:else if e.ancla}
@@ -275,6 +280,7 @@
 		width: min(440px, 100%);
 		max-height: calc(100dvh - 250px);
 		overflow: auto;
+		touch-action: pan-y;
 		padding: 13px 15px 15px;
 		background: var(--panel);
 		border: 1px solid #ffe4a361;

@@ -88,9 +88,9 @@ const FONDO = 1.7;
 const paneo = { x: 0, y: 0 };
 const vista = { x: yo.x, y: yo.y, h: altura(yo.x, yo.y) + 1.2 };
 function objetivo() {
-	const { ancla, cerca, panel } = sesion.estado;
-	// Con una tarjeta abierta, quien juega queda más arriba para que no lo tape.
-	const k = (cerca ? 0.36 : ancla || panel === 'duelo' ? 0.26 : 0) * tope * FONDO;
+	// Con una tarjeta abierta, quien juega queda en el centro de lo que se ve libre.
+	const tarjeta = encima.querySelector<HTMLElement>('.abajo')?.offsetHeight ?? 0;
+	const k = Math.max(0, Math.min(0.45, (tarjeta - 110) / innerHeight)) * tope * FONDO;
 	return { x: Math.max(4, Math.min(W - 4, yo.x + paneo.x)) + S * k, y: Math.max(2, Math.min(H - 2, yo.y + paneo.y)) + C * k, h: altura(yo.x, yo.y) + 1.2 };
 }
 Object.assign(vista, objetivo());
