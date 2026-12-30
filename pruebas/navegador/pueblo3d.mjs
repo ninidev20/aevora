@@ -202,14 +202,14 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 		}
 		// Por la espalda: la previa lo dice y el golpe lo cobra.
 		await forzar({ intento: null });
-		const detras = await f.evaluate(() => { const c = window.muestra.combate; const q = c.vista.p; const [a, r] = q.seres; q.accion = true; a.mana = 12; r.estados = []; r.mira = [r.x - a.x, r.y - a.y].map((n) => Math.sign(n)); if (r.mira[0]) r.mira[1] = 0; const h = c.vista.orden.find((id) => { c.elegir(null); c.elegir(id); return c.vista.previa; }); return h && { ...c.vista.previa, vida: r.vida }; });
-		prueba('la previa enseña la espalda en porcentaje', !!detras && detras.flanco === 'espalda' && /espalda \+30 %/.test(await f.textContent('.previa')), JSON.stringify(detras));
+		const porAtras = await f.evaluate(() => { const c = window.muestra.combate; const q = c.vista.p; const [a, r] = q.seres; q.accion = true; a.mana = 12; r.estados = []; r.mira = [r.x - a.x, r.y - a.y].map((n) => Math.sign(n)); if (r.mira[0]) r.mira[1] = 0; const h = c.vista.orden.find((id) => { c.elegir(null); c.elegir(id); return c.vista.previa; }); return h && { ...c.vista.previa, vida: r.vida }; });
+		prueba('la previa enseña la espalda en porcentaje', !!porAtras && porAtras.flanco === 'espalda' && /espalda \+30 %/.test(await f.textContent('.previa')), JSON.stringify(porAtras));
 		await p.waitForTimeout(400);
 		await foto(p, `${nombre}-espalda-previa`);
 		await cerrojo('.pegar');
 		await instante('espalda');
 		await libre();
-		prueba('por la espalda pega más', ser(await vista(), 'piedra').vida <= detras.vida - detras.daño);
+		prueba('por la espalda pega más', ser(await vista(), 'piedra').vida <= porAtras.vida - porAtras.daño);
 		// Se gana…
 		await forzar({ intento: null, seres: { piedra: { vida: 1, estados: [] }, yo: { mana: 12 } } });
 		for (let i = 0; i < 6 && !(v = await vista()).fin; i++) {
