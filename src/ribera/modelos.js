@@ -622,11 +622,16 @@ function newProps(v) {
 }
 const factories = [hero, tree, home, water, lamp, furniture, bridge, beast, equipment, npc, patch, props, newProps];
 export function make(k, v) {
+	return armar(() => factories[k](v), v);
+}
+/** Arma una pieza nueva con las mismas formas y colores de los modelos. */
+export function armar(dibujar, semilla = 0) {
 	group = new T.Group();
-	seed = 700 + v;
-	factories[k](v);
+	seed = 700 + semilla;
+	dibujar();
 	return group;
 }
+export { box, ball, gem, tube, beam, lock, roof, rand };
 function mouse() {
 	const fur = 0x92828b,
 		pink = 0xff9c98;
