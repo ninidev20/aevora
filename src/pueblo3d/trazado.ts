@@ -199,7 +199,8 @@ export function altura(x: number, y: number): number {
 		return e.de + (e.a_ - e.de) * Math.max(0, Math.min(1, t));
 	}
 	const p = puenteEn(cx, cy);
-	return nivel(cx, cy) + (p ? arco(p, x, y) : 0);
+	const n = cy > 3 && cy < 14 ? PENAS.find((q) => q[0] === cx && q[1] === cy) : undefined;
+	return nivel(cx, cy) + (p ? arco(p, x, y) : 0) + (n ? n[2] * PENA : 0);
 }
 export const esAgua = (c: Clase) => c === 'rio' || c === 'desague' || c === 'estanque' || c === 'acequia';
 
@@ -371,6 +372,17 @@ export const ARCO = { x: 38.5, y: 19.2 };
 /** Donde se entrena: el claro del sendero. La piedra queda al norte. */
 export const CLARO: readonly [number, number] = [38, 9];
 
+/** Alto de un nivel de peña y dónde están: [x, y, nivel]. Solo se suben peleando. */
+export const PENA = 0.72;
+export const PENAS: readonly (readonly [number, number, number])[] = [[36, 10, 1], [35, 10, 2], [35, 11, 1], [40, 6, 1], [41, 6, 2], [41, 5, 1], [41, 12, 1]];
+/** El campo de la pelea alrededor del claro: de aquí a aquí, sin las esquinas. */
+export const CAMPO = { x0: 34, y0: 4, x1: 42, y1: 13 };
+export const enCampo = (x: number, y: number) => {
+	const { x0, y0, x1, y1 } = CAMPO;
+	if (x < x0 || y < y0 || x > x1 || y > y1) return false;
+	return Math.min(x - x0, x1 - x) + Math.min(y - y0, y1 - y) > 1;
+};
+
 /** Las anclas del arco 01 que se usan en el pueblo, en su sitio nuevo. */
 export const ANCLAS: Record<string, [number, number]> = {
 	inicio: [38, 66],
@@ -469,6 +481,7 @@ export function crearPueblo(): Pueblo {
 	};
 	COSAS.forEach(bloquear);
 	for (const s of [-1, 1]) bloquear({ id: '', x: ARCO.x + s * 2.6, y: ARCO.y, s: 1, giro: 0, w: 0.5, d: 0.5 });
+	for (const [x, y] of PENAS) col[y][x] = 1;
 	// El muelle se camina sobre el agua.
 	for (let y = 51; y <= 52; y++) for (let x = 16; x <= 18; x++) terreno[y] = terreno[y].slice(0, x) + '=' + terreno[y].slice(x + 1);
 

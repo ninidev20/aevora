@@ -4,7 +4,18 @@ import type { Caminante } from '../nucleo/movimiento';
 
 interface Lugar { x: number; y: number; alto: number }
 export interface EscenaPueblo {
-	vecinos: { id: string; x: number; y: number }[];
+	vecinos: { id: string; x: number; y: number; espera: number }[];
+	pelea: {
+		abrir(c: unknown, p: unknown, aviso: (a: Record<string, unknown>) => void): void;
+		cerrar(): void;
+		marcar(m: Record<string, unknown[]>): void;
+		marcarDedo(ruta: unknown[], dedo: unknown[]): void;
+		contar(s: unknown[], fin: () => void): void;
+		reducir(r: boolean): void;
+		contando: boolean;
+		camara: { foco: [number, number] | null };
+		actores: Record<string, { x: number; y: number }>;
+	};
 	viajero: { vestir(v: number): void };
 	medir(ancho: number, alto: number, mitad: number): void;
 	iluminar(ocaso: boolean): void;

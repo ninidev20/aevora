@@ -2,16 +2,20 @@
 // con la escena y la interfaz. Primero se ve y se camina; lo demás llega sin detener el juego.
 import { mount } from 'svelte';
 import { AJUSTES, Caminante } from '../nucleo/movimiento';
+import { casillaLibreCercana } from '../nucleo/rutas';
 import type { Casilla } from '../nucleo/mapa';
 import { LUGARES, opciones } from '../nucleo/partida';
 import { agotada } from '../juego/adornos';
 import { crearSesion } from '../juego/sesion';
 import { almacenDelNavegador } from '../nucleo/guardado';
+import { crearCampo } from './campo';
+import { crearCombate } from './combate';
 import { crearEscena } from './escena.js';
 import { deMini, Minimapa } from './minimapa';
 import { crearMundo } from './mundo.js';
 import Pueblo from './Pueblo.svelte';
-import { altura, ANCLAS, CLARO, H, W } from './trazado';
+import { despertar, silenciar } from './sonido';
+import { altura, ANCLAS, H, TERRAZA, W } from './trazado';
 
 const lienzo = document.querySelector<HTMLCanvasElement>('#pueblo')!;
 const encima = document.querySelector<HTMLElement>('#encima')!;
@@ -27,6 +31,11 @@ const real = almacenDelNavegador();
 // Partida aparte: no toca la del juego en 2D.
 const almacen = real && { getItem: (k: string) => real.getItem(`3d.${k}`), setItem: (k: string, v: string) => real.setItem(`3d.${k}`, v) };
 const sesion = crearSesion({ mapa, inicio: ANCLAS.inicio, almacen, caminar: (c) => caminarA(c) });
+// Una partida guardada en medio del entrenamiento de antes sigue desde el sendero, sin perder nada.
+if (sesion.estado.partida.combate) {
+	sesion.actuar('Retirarse');
+	sesion.cerrar();
+}
 const yo = new Caminante(mapa, sesion.casillaInicial);
 yo.rumbo = -Math.PI / 2;
 const escena = crearEscena(lienzo, mundo);
@@ -34,17 +43,19 @@ const mini = new Minimapa(mundo.textura, mundo.pueblo.cosas);
 const reducido = matchMedia('(prefers-reduced-motion: reduce)');
 
 // --- Traje y hora: preferencias sueltas -----------------------------------------------------------
-const gustos = { traje: 0, ocaso: false };
+const gustos = { traje: 0, ocaso: false, mudo: false };
 try {
 	const g = JSON.parse(almacen?.getItem('aevora.gustos') ?? '{}');
 	if ([0, 1, 2].includes(g.traje)) gustos.traje = g.traje;
 	gustos.ocaso = g.ocaso === true;
+	gustos.mudo = g.mudo === true;
 } catch {
 	/* se queda lo de siempre */
 }
 function aplicarGustos() {
 	escena.viajero.vestir(gustos.traje);
 	escena.iluminar(gustos.ocaso);
+	silenciar(gustos.mudo);
 	try {
 		almacen?.setItem('aevora.gustos', JSON.stringify(gustos));
 	} catch {
@@ -53,7 +64,58 @@ function aplicarGustos() {
 }
 aplicarGustos();
 const vestir = (v: number) => ((gustos.traje = v), aplicarGustos());
+const callar = () => ((gustos.mudo = !gustos.mudo), aplicarGustos(), despertar(), gustos.mudo);
 const cambiarHora = () => ((gustos.ocaso = !gustos.ocaso), aplicarGustos(), gustos.ocaso);
+
+// --- La pelea del sendero ---------------------------------------------------------------------------
+const campo = crearCampo(mapa);
+const piedra = escena.vecinos.find((v) => v.id === 'piedra')!;
+const combate = crearCombate({
+	campo,
+	escena: escena.pelea,
+	almacen,
+	pantalla: (x, y, alto) => pantallaDe(x, y, alto),
+	alComer: () => sesion.anotar((p) => void p.pan--),
+	alGanar: () =>
+		sesion.anotar((p) => {
+			p.victorias++;
+			if (!p.diario.includes('duelo')) p.diario.push('duelo');
+		}),
+	alCerrar: (a, b) => {
+		// Quien quedó sobre una peña baja a la casilla libre más cercana.
+		const libre = (c: readonly [number, number]) => (mapa.bloqueada(c[0], c[1]) ? casillaLibreCercana(mapa, c[0], c[1]) ?? ANCLAS.arco_pueblo : c);
+		const [p, q] = [libre(a), libre(b)];
+		yo.detener();
+		[yo.x, yo.y] = [p[0] + 0.5, p[1] + 0.5];
+		[piedra.x, piedra.y] = [q[0] + 0.5, q[1] + 0.5];
+		piedra.espera = 5;
+		ajustar();
+	}
+});
+/** Empieza donde cada quien está: nadie salta de un lado a otro. */
+let entrando = false;
+function pelear() {
+	if (combate.vista || entrando) return;
+	despertar();
+	if (sesion.estado.cerca) sesion.mostrarCerca(false);
+	paneo.x = paneo.y = 0;
+	AJUSTES.velocidadMax = 4.4;
+	entrando = true;
+	yo.irA([38, 12]);
+}
+function entrar() {
+	entrando = false;
+	const c = yo.casilla;
+	if (campo.nivel(...c) === null) return;
+	let r: [number, number] = [Math.floor(piedra.x), Math.floor(piedra.y)];
+	const lejos = (q: readonly [number, number]) => Math.hypot(q[0] - r[0], q[1] - r[1]);
+	if (campo.nivel(...r) !== 0 || Math.hypot(r[0] - c[0], r[1] - c[1]) < 3) r = [...campo.casillas].filter((q) => campo.nivel(...q) === 0 && Math.hypot(q[0] - c[0], q[1] - c[1]) >= 3).sort((m, n) => lejos(m) - lejos(n))[0] as [number, number];
+	const { pan, victorias } = sesion.estado.partida;
+	yo.detener();
+	yo.rapidez = 0;
+	combate.abrir({ yo: c, piedra: r, pan, victorias });
+	ajustar();
+}
 
 // --- Tamaño: un punto del lienzo es un píxel del arte, agrandado por un número entero --------------
 const ZOOMS = [1.7, 1.3, 1, 0.76, 0.58];
@@ -70,7 +132,8 @@ function ajustar() {
 	const alto = Math.ceil(h / escala);
 	lienzo.style.width = `${(ancho * escala) / dpr}px`;
 	lienzo.style.height = `${(alto * escala) / dpr}px`;
-	mitad = Math.min(11.4, (11 * ancho) / alto) * ZOOMS[nivelZoom];
+	// Peleando entra todo el campo de lado a lado.
+	mitad = combate.vista ? Math.max(6.7, (7.6 * ancho) / alto) * [1.3, 1.15, 1, 0.85, 0.7][nivelZoom] : Math.min(11.4, (11 * ancho) / alto) * ZOOMS[nivelZoom];
 	tope = (mitad * alto) / ancho;
 	escena.medir(ancho, alto, mitad);
 }
@@ -88,6 +151,14 @@ const FONDO = 1.7;
 const paneo = { x: 0, y: 0 };
 const vista = { x: yo.x, y: yo.y, h: altura(yo.x, yo.y) + 1.2 };
 function objetivo() {
+	if (combate.vista) {
+		// Entre el centro del campo y donde está la acción, por encima de los botones.
+		const { foco } = escena.pelea.camara;
+		const abajo = encima.querySelector<HTMLElement>('.mando')?.offsetHeight ?? 0;
+		const k = Math.max(0, Math.min(0.5, (abajo - 76) / innerHeight)) * tope * FONDO;
+		const [x, y] = foco ? [38.5 + (foco[0] - 38.5) * 0.45, 9 + (foco[1] - 9) * 0.45] : [38.5, 9];
+		return { x: x + paneo.x + S * k, y: y + paneo.y + C * k, h: TERRAZA + 0.9 };
+	}
 	// Con una tarjeta abierta, quien juega queda en el centro de lo que se ve libre.
 	const tarjeta = encima.querySelector<HTMLElement>('.abajo')?.offsetHeight ?? 0;
 	const k = Math.max(0, Math.min(0.45, (tarjeta - 110) / innerHeight)) * tope * FONDO;
@@ -96,7 +167,8 @@ function objetivo() {
 Object.assign(vista, objetivo());
 
 function caminarA(c: Casilla) {
-	if (!sesion.puedeCaminar()) return;
+	if (!sesion.puedeCaminar() || combate.vista) return;
+	entrando = false;
 	if (sesion.estado.cerca) sesion.mostrarCerca(false);
 	paneo.x = paneo.y = 0;
 	AJUSTES.velocidadMax = Math.hypot(c[0] - yo.x, c[1] - yo.y) > 6 ? 4.4 : 2.9;
@@ -159,6 +231,14 @@ const soltar = (ev: PointerEvent) => {
 	dedos.delete(ev.pointerId);
 	if (!p || arrastro || ev.type === 'pointercancel') return;
 	const { nx, ny } = deToque(ev.clientX, ev.clientY);
+	if (combate.vista) {
+		const q = escena.enPantalla(piedra.x, piedra.y, 0.9);
+		const enPiedra = Math.abs(q.x - nx) * mitad < 0.95 && Math.abs(q.y - ny) * tope < 1.05;
+		const w = escena.tocar(nx, ny);
+		const [x, y] = enPiedra ? [piedra.x, piedra.y] : [w.x, w.y];
+		if (combate.tocar(Math.floor(x), Math.floor(y))) dispatchEvent(new CustomEvent('ficha', { detail: 'piedra' }));
+		return;
+	}
 	// ¿Se tocó a un vecino?
 	for (const v of escena.vecinos) {
 		const q = escena.enPantalla(v.x, v.y, 1);
@@ -171,6 +251,12 @@ const soltar = (ev: PointerEvent) => {
 	const w = escena.tocar(nx, ny);
 	caminarA([Math.floor(w.x), Math.floor(w.y)]);
 };
+lienzo.addEventListener('pointermove', (ev) => {
+	if (!combate.vista || ev.pointerType !== 'mouse' || ev.buttons) return;
+	const { nx, ny } = deToque(ev.clientX, ev.clientY);
+	const w = escena.tocar(nx, ny);
+	combate.senalar(Math.floor(w.x), Math.floor(w.y));
+});
 lienzo.addEventListener('pointerup', soltar);
 lienzo.addEventListener('pointercancel', soltar);
 let giro = 0;
@@ -190,7 +276,25 @@ lienzo.addEventListener('contextmenu', (ev) => ev.preventDefault());
 // Las teclas van por posición (como en un teclado de Estados Unidos), en la dirección que se ve.
 const teclas = new Set<string>();
 const DIR: Record<string, [number, number]> = { ArrowUp: [-1, -1], KeyW: [-1, -1], ArrowDown: [1, 1], KeyS: [1, 1], ArrowLeft: [-1, 1], KeyA: [-1, 1], ArrowRight: [1, -1], KeyD: [1, -1] };
+/** Peleando: por posición de tecla, un paso por casilla (W arriba, S abajo, A y D a los lados). */
+const PASO: Record<string, [number, number]> = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
+function teclaDePelea(ev: KeyboardEvent) {
+	const v = combate.vista;
+	if (!v || v.fin || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+	const n = /^(?:Digit|Numpad)([1-6])$/.exec(ev.code);
+	if (PASO[ev.code]) combate.paso(...PASO[ev.code]);
+	else if (n) combate.elegir(v.orden[Number(n[1]) - 1]);
+	else if (ev.code === 'KeyQ') combate.ordenar({ t: 'cubrirse' });
+	else if (ev.code === 'KeyE') combate.ordenar({ t: 'pan' });
+	else if (ev.code === 'KeyR') combate.ordenar({ t: 'pocion' });
+	else if (ev.code === 'KeyF') dispatchEvent(new CustomEvent('ficha', { detail: 'piedra' }));
+	else if (ev.code === 'Space') v.hab ? combate.elegir(v.hab) : combate.ordenar({ t: 'terminar' });
+	else return false;
+	ev.preventDefault();
+	return true;
+}
 addEventListener('keydown', (ev: KeyboardEvent) => {
+	if (combate.vista) return void teclaDePelea(ev);
 	if (!DIR[ev.code] || ev.ctrlKey || ev.metaKey || ev.altKey || !sesion.puedeCaminar()) return;
 	ev.preventDefault();
 	teclas.add(ev.code);
@@ -223,18 +327,20 @@ const medidas = { primerCuadro: 0, completo: 0, cuadros: 0, ms: 0 };
 const ALTOS: Record<string, number> = { nela: 2.75, galo: 2.75, horno: 3.1 };
 let antes = performance.now();
 let t = 0;
-let peleaba = false;
 function cuadro(ahora: number) {
 	requestAnimationFrame(cuadro);
-	const moviendo = yo.estado === 'caminando' || dedos.size > 0;
+	const moviendo = yo.estado === 'caminando' || dedos.size > 0 || !!combate.vista;
 	// Quieto basta con 30 cuadros por segundo: menos calor y más batería.
 	if (medidas.completo && !moviendo && ahora - antes < 30) return;
 	const dt = Math.min(0.1, Math.max(0, (ahora - antes) / 1000));
 	antes = ahora;
 	t += dt;
 	const ini = performance.now();
-	conTeclas();
-	for (let r = dt; r > 1e-6; r -= 1 / 60) yo.avanzar(Math.min(1 / 60, r));
+	if (!combate.vista) conTeclas();
+	if (entrando && yo.estado === 'reposo') entrar();
+	combate.cuadro(dt);
+	escena.pelea.reducir(reducido.matches);
+	if (!combate.vista) for (let r = dt; r > 1e-6; r -= 1 / 60) yo.avanzar(Math.min(1 / 60, r));
 	const o = objetivo();
 	if (!dedos.size) {
 		const k = 1 - Math.exp(-dt * 7);
@@ -246,17 +352,14 @@ function cuadro(ahora: number) {
 	if (!medidas.cuadros) escena.empezar(140);
 	else if (!escena.listos) escena.seguir(9);
 	const p = sesion.estado.partida;
-	// El entrenamiento es en el claro, con la piedra enfrente.
-	if (p.combate && !peleaba) yo.irA([...CLARO]);
-	peleaba = p.combate;
-	const senales = p.combate ? [] : LUGARES.filter((id) => id !== sesion.estado.ancla && !agotada(p, id) && (opciones(p, id).length > 0 || id === 'mesa_molino')).map((id) => {
+	const senales = combate.vista ? [] : LUGARES.filter((id) => id !== sesion.estado.ancla && !agotada(p, id) && (opciones(p, id).length > 0 || id === 'mesa_molino')).map((id) => {
 		const v = escena.vecinos.find((q) => q.id === id);
 		const [x, y] = ANCLAS[id];
 		return v ? { x: v.x, y: v.y, alto: ALTOS[id] } : { x: x + 0.5, y: y + 0.5, alto: 0.95 };
 	});
 	escena.cuadro(reducido.matches ? Math.min(dt, 0.004) : dt, yo, p, senales);
 	mini.dibujar(yo, vista, { w: mitad, h: tope }, senales, t);
-	sesion.cuadro(yo, true);
+	sesion.cuadro(yo, !combate.vista);
 	medidas.cuadros++;
 	medidas.ms += (performance.now() - ini - medidas.ms) * 0.05;
 	if (!medidas.primerCuadro) medidas.primerCuadro = performance.now();
@@ -266,8 +369,13 @@ const irEnMini = (u: number, v: number) => {
 	const p = deMini(u, v);
 	if (p.x >= 0 && p.y >= 0 && p.x < W && p.y < H) caminarA([Math.floor(p.x), Math.floor(p.y)]);
 };
+function pantallaDe(x: number, y: number, h = 0) {
+	const q = escena.enPantalla(x, y, h);
+	const r = lienzo.getBoundingClientRect();
+	return { x: r.left + ((q.x + 1) / 2) * r.width, y: r.top + ((1 - q.y) / 2) * r.height };
+}
 cuadro(performance.now());
-mount(Pueblo, { target: encima, props: { sesion, zoom, mini, irEnMini, vestir, cambiarHora, gustos: { ...gustos }, ir: (c: Casilla) => caminarA(c) } });
+mount(Pueblo, { target: encima, props: { sesion, zoom, mini, irEnMini, vestir, cambiarHora, callar, combate, pelear, gustos: { ...gustos }, ir: (c: Casilla) => caminarA(c) } });
 
 // Para las pruebas en navegador.
 (window as unknown as { muestra: unknown }).muestra = {
@@ -279,11 +387,10 @@ mount(Pueblo, { target: encima, props: { sesion, zoom, mini, irEnMini, vestir, c
 	escena,
 	vecinos: escena.vecinos,
 	zoom: () => nivelZoom,
-	pantallaDe(x: number, y: number, h = 0) {
-		const q = escena.enPantalla(x, y, h);
-		const r = lienzo.getBoundingClientRect();
-		return { x: r.left + ((q.x + 1) / 2) * r.width, y: r.top + ((1 - q.y) / 2) * r.height };
-	},
+	pantallaDe,
+	combate,
+	campo,
+	pelear,
 	caminarA
 };
 document.documentElement.dataset.listo = '1';

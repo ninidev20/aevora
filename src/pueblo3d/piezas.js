@@ -82,6 +82,14 @@ function roca() {
 	}
 	ball(C.hoja, -0.1, 0.68, -0.05, 0.46, 0.16, 0.4);
 }
+function pena(alto) {
+	// Una peña de una casilla, por pisos: la piedra de los cortes con pasto encima.
+	const r = [0x96909a, 0x8a8490, 0xa39ca4, 0x7f7987];
+	for (let n = 0; n < alto; n++)
+		for (let f = 0; f < 2; f++)
+			for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) box(r[Math.floor(rand() * 4)], i * 0.5 - 0.25, n * 0.72 + f * 0.33 + 0.15, j * 0.5 - 0.25, 0.5 + rand() * 0.06, 0.34, 0.5 + rand() * 0.06);
+	for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) box([C.hoja, 0x7aad46, 0x84b94f][(i + j * 2) % 3], i * 0.5 - 0.25, alto * 0.72 - 0.05, j * 0.5 - 0.25, 0.51, 0.1, 0.51);
+}
 function tocon() {
 	tube(C.madera, 0, 0.24, 0, 0.72, 0.5, 0.72, 0.86);
 	tube(C.tabla, 0, 0.5, 0, 0.58, 0.05, 0.58);
@@ -89,6 +97,11 @@ function tocon() {
 	for (let i = 0; i < 4; i++) beam(C.madera, [0, 0.2, 0], [Math.cos(i * 1.6 + 0.4) * 0.56, 0.02, Math.sin(i * 1.6 + 0.4) * 0.56], 0.2, 0.4);
 	ball(C.rojo, 0.3, 0.58, 0.16, 0.2, 0.13, 0.2);
 	tube(C.crema, 0.3, 0.52, 0.16, 0.08, 0.12, 0.08);
+}
+function flecha() {
+	beam(C.roble, [0, 0, -0.45], [0, 0, 0.4], 0.07);
+	gem(0xc2ddea, 0, 0, 0.5, 0.16, 0.16, 0.3);
+	for (const s of lados) box(C.rojo, s * 0.06, 0, -0.4, 0.08, 0.03, 0.2);
 }
 function cerca() {
 	// Un tramo de una casilla, a lo ancho.
@@ -280,6 +293,9 @@ export const MODELOS = {
 	horno: [nueva(horno), 1],
 	roca: [nueva(roca), 1],
 	tocon: [nueva(tocon), 1],
+	'pena-1': [() => armar(() => pena(1), 3), 0.909],
+	'pena-2': [() => armar(() => pena(2), 5), 0.909],
+	flecha: [nueva(flecha), 1],
 	cerca: [nueva(cerca), 0.909],
 	baranda: [nueva(baranda), 0.9],
 	cajas: [nueva(cajas), 1],

@@ -1,8 +1,8 @@
 // Quienes viven en el pueblo: vecinos que pasean y se paran a mirarte, animales y la piedra con
 // cristales del sendero. Los diseños son los aprobados de Arais; los recorridos, propuesta de Klarihel.
 import * as T from 'three';
-import { criatura, vecino, viajero } from './piezas.js';
-import { altura, ANCLAS, CLARO } from './trazado.ts';
+import { criatura, malla, vecino, viajero } from './piezas.js';
+import { altura, ANCLAS } from './trazado.ts';
 
 const ang = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const RUTINAS = {
@@ -58,10 +58,7 @@ export class Vecino {
 			meta = Math.atan2(vx, vy);
 			return k === 1;
 		};
-		if (this.plantada) {
-			ir(this.plantada, dt * 4);
-			if (!andando) meta = 0;
-		} else if (llamado) {
+		if (llamado) {
 			// Vuelve a su puesto por el mismo camino y te mira.
 			if (ir(this.r.puntos[this.meta], dt * 2.6)) {
 				if (this.meta > 0) this.meta--;
@@ -114,6 +111,29 @@ export class Viajero {
 			this.figura.add(f);
 			return f;
 		});
+		// Las tres armas de Arais, en la mano derecha; solo se ven peleando.
+		const base = (x, y, z, m) => new T.Matrix4().makeBasis(new T.Vector3(...x), new T.Vector3(...y), new T.Vector3(...z)).multiply(new T.Matrix4().makeTranslation(0, -m, 0));
+		const q = Math.hypot(0.5, 0.87);
+		const AGARRE = {
+			espada: ['espada', 0.68, base([1, 0, 0], [0, 0.5 / q, 0.87 / q], [0, -0.87 / q, 0.5 / q], 0.32)],
+			arco: ['ballesta', 0.62, base([0, 1, 0], [0, 0, 1], [1, 0, 0], 1.2)],
+			baculo: ['baculo', 0.66, base([1, 0, 0], [0, 0.93, 0.37], [0, -0.37, 0.93], 0.8)]
+		};
+		for (const f of this.trajes) {
+			const brazo = f.partes[3];
+			const g = brazo.children[0].geometry;
+			g.computeBoundingBox();
+			const { min, max } = g.boundingBox;
+			f.armas = {};
+			for (const [id, [modelo, escala, agarre]] of Object.entries(AGARRE)) {
+				const m = new T.Mesh(malla(modelo), material);
+				m.matrixAutoUpdate = false;
+				m.matrix.makeTranslation((min.x + max.x) / 2, min.y + 0.07, (min.z + max.z) / 2).multiply(new T.Matrix4().makeScale(escala, escala, escala)).multiply(agarre);
+				m.visible = false;
+				brazo.add(m);
+				f.armas[id] = m;
+			}
+		}
 		this.traje = 0;
 		this.fase = 0;
 		this.giro = 0.35;
@@ -124,7 +144,11 @@ export class Viajero {
 		this.traje = v;
 		this.trajes.forEach((f, i) => (f.visible = i === v));
 	}
-	actualizar(dt, yo, t, combate) {
+	/** Qué arma lleva a la vista (null = ninguna). */
+	empunar(arma) {
+		for (const f of this.trajes) for (const [id, m] of Object.entries(f.armas)) m.visible = id === arma;
+	}
+	actualizar(dt, yo, t) {
 		const f = this.trajes[this.traje];
 		const anda = yo.estado === 'caminando';
 		const largo = this.antes ? Math.hypot(yo.x - this.antes[0], yo.y - this.antes[1]) : 0;
@@ -133,11 +157,10 @@ export class Viajero {
 		this.vaiven += ((anda ? Math.min(1, yo.rapidez / 2.6) : 0) - this.vaiven) * Math.min(1, dt * 14);
 		const a = Math.sin(this.fase) * 0.74 * this.vaiven;
 		[-1, 1, 0.66, -0.66].forEach((k, i) => (f.partes[i].rotation.x = a * k));
-		const meta = combate && !anda ? Math.PI : Math.atan2(Math.cos(yo.rumbo), Math.sin(yo.rumbo));
-		if (anda || combate) this.giro += ang(meta - this.giro) * Math.min(1, dt * 14);
+		const meta = Math.atan2(Math.cos(yo.rumbo), Math.sin(yo.rumbo));
+		if (anda) this.giro += ang(meta - this.giro) * Math.min(1, dt * 14);
 		this.figura.position.set(yo.x, altura(yo.x, yo.y) + Math.abs(a) * 0.09, yo.y);
 		this.figura.rotation.y = this.giro;
 		f.scale.y = anda ? 1 : 1 + 0.009 * Math.sin(t * 2.72);
 	}
 }
-export { CLARO };
