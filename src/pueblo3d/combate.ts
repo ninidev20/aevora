@@ -202,11 +202,13 @@ export function crearCombate(o: OpcionesCombate) {
 					// Sin nada elegido se apunta con lo primero que llegue, en tu orden.
 					const h = v.p.accion ? v.orden.map(habilidad).find((q) => lista(v!.p, q) && alcanza(c, v!.p, yo, q, [x, y])) : undefined;
 					if (h) api.elegir(h.id);
+					else if (v.p.accion) cambiar({ aviso: 'Desde aquí no le llegas. Acércate un poco.' });
 					else return true;
 				}
 				return false;
 			}
 			if (v.hab) api.elegir(null);
+			else if (v.aviso) cambiar({ aviso: '' });
 			dar({ t: 'mover', a: [x, y] });
 			return false;
 		},

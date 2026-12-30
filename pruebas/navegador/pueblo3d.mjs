@@ -129,9 +129,15 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 			}
 		}
 		if (movil) {
-			const r = ser(v, 'piedra');
-			const q = await enCampo(r.x, r.y, 0.9);
-			await tocar(q.x, q.y);
+			for (let i = 0; i < 4; i++) {
+				const r = ser(v, 'piedra');
+				const q = await enCampo(r.x, r.y, 0.9);
+				await tocar(q.x, q.y);
+				await p.waitForTimeout(250);
+				if ((await vista()).previa) break;
+				await f.evaluate(() => window.muestra.combate.paso(0, -1));
+				await libre();
+			}
 		}
 		await p.waitForTimeout(400);
 		v = await vista();
