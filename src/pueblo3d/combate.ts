@@ -2,15 +2,15 @@
 // escena para que los cuente y publica lo que la interfaz muestra. El reloj solo corre en tu turno,
 // con la escena quieta y la página a la vista.
 import {
-	alcance, alcanza, aguanta, camino, empezar, habilidad, HABILIDADES, lista, ocupa, ordenar, PASOS, previa, SEGUNDOS, ser,
-	type Orden, type Pelea, type Practica, type Punto
+	alcance, alcanza, aguanta, camino, empezar, flanco, FLANCO, habilidad, HABILIDADES, hacia, lista, ocupa, ordenar, PASOS, previa, rivalDe, SEGUNDOS, ser,
+	type Flanco, type Orden, type Pelea, type Practica, type Punto
 } from '../nucleo/pelea';
 import type { Almacen } from '../nucleo/guardado';
 import type { crearCampo } from './campo';
 import { despertar, sonar } from './sonido';
 
 export interface Flotante { n: number; x: number; y: number; texto: string; clase: string }
-export interface Previa { x: number; y: number; daño: number; pega: number; aguanta: number; altura: number; hab: string }
+export interface Previa { x: number; y: number; daño: number; pega: number; aguanta: number; flanco: Flanco; masque: number; de: string; hab: string }
 export interface Vista {
 	p: Pelea;
 	/** Vida que se muestra: baja cuando el golpe llega, no cuando se decide. */
@@ -23,6 +23,8 @@ export interface Vista {
 	flotantes: Flotante[];
 	letrero: { texto: string; de: string; n: number } | null;
 	previa: Previa | null;
+	/** Se está escogiendo hacia dónde quedar mirando, para terminar el turno. */
+	girando: boolean;
 	aviso: string;
 	orden: string[];
 	/** Con cuánto entró: para contar al final lo que practicó. */
@@ -35,6 +37,9 @@ interface Escena3d {
 	marcar(m: Record<string, Punto[]>): void;
 	marcarDedo(ruta: Punto[], dedo: Punto[]): void;
 	contar(s: unknown[], fin: () => void): void;
+	mirar(s: unknown[]): void;
+	escoger(c: Punto | null): void;
+	gastar(si: boolean): void;
 	contando: boolean;
 }
 export interface OpcionesCombate {
@@ -42,6 +47,8 @@ export interface OpcionesCombate {
 	escena: Escena3d;
 	almacen: Pick<Almacen, 'getItem' | 'setItem'> | null;
 	pantalla: (x: number, y: number, alto: number) => { x: number; y: number };
+	/** Dónde queda en pantalla lo que está encima de alguien. */
+	sobre: (id: string) => { x: number; y: number } | null;
 	alComer: () => void;
 	alGanar: () => void;
 	alCerrar: (yo: Punto, piedra: Punto) => void;
@@ -90,9 +97,21 @@ export function crearCombate(o: OpcionesCombate) {
 				const q = c.casillas.filter((k) => alcanza(c, p, yo, h, k));
 				m.alcance = [...q];
 				m.blanco = q.filter(([x, y]) => ocupa(p, x, y)?.bando === 1);
-			} else m.mover = [...alcance(c, p, yo, p.pasos).values()].filter((k) => k.costo).map((k) => [k.x, k.y] as Punto);
+			} else if (!v.girando) {
+				// Por dónde le duele más a cada rival: ámbar de lado, rojo por la espalda.
+				const junto: Record<Flanco, Punto[]> = { frente: [], lado: [], espalda: [] };
+				for (const r of p.seres.filter((s) => s.bando === 1 && s.vida > 0))
+					for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+						const k: Punto = [r.x + dx, r.y + dy];
+						if (c.nivel(...k) !== null && !ocupa(p, ...k)) junto[flanco(r, { x: k[0], y: k[1] })].push(k);
+					}
+				m.flancoLado = junto.lado;
+				m.flancoEspalda = junto.espalda;
+				m.mover = [...alcance(c, p, yo, p.pasos).values()].filter((k) => k.costo).map((k) => [k.x, k.y] as Punto);
+			}
 		}
 		o.escena.marcar(m);
+		o.escena.escoger(v.girando && !v.ocupada ? [yo.x, yo.y] : null);
 	}
 	function calcularPrevia(): Previa | null {
 		if (!v?.hab || v.ocupada) return null;
@@ -101,13 +120,18 @@ export function crearCombate(o: OpcionesCombate) {
 		const r = v.p.seres.find((s) => s.bando === 1 && s.vida > 0 && alcanza(c, v!.p, yo, h, [s.x, s.y]));
 		if (!r) return null;
 		const q = previa(c, v.p, yo, r, h);
-		const s = o.pantalla(r.x + 0.5, r.y + 0.5, 2.2);
-		return { x: s.x, y: s.y, daño: q.daño, pega: q.pega, aguanta: q.aguanta, altura: q.altura, hab: h.nombre };
+		const s = o.pantalla(r.x + 0.5, r.y + 0.5, 2.3);
+		return { x: s.x, y: s.y, daño: q.daño, pega: q.pega, aguanta: q.aguanta, flanco: q.flanco, masque: FLANCO[q.flanco], de: r.id, hab: h.nombre };
 	}
 	function aviso(a: Record<string, unknown>) {
 		if (!v) return;
 		if (a.letrero) cambiar({ letrero: { texto: String(a.letrero), de: String(a.de), n: ++serie } });
-		else if (a.vida) cambiar({ vidas: { ...v.vidas, [String(a.vida)]: Number(a.queda) } });
+		else if (a.vida) {
+			const id = String(a.vida);
+			cambiar({ vidas: { ...v.vidas, [id]: Number(a.queda) } });
+			// Al pasar de la mitad se le notan los golpes.
+			if (id === 'piedra' && Number(a.queda) * 2 <= ser(v.p, id).vidaMax && Number(a.queda) > 0) o.escena.gastar(true);
+		}
 		else if (a.cura) cambiar({ vidas: { ...v.vidas, yo: ser(v.p, 'yo').vida }, mana: ser(v.p, 'yo').mana });
 		else if (a.practica) {
 			practica = { ...v.p.practica };
@@ -130,11 +154,12 @@ export function crearCombate(o: OpcionesCombate) {
 		practica = { ...r.p.practica };
 		guardar();
 		const nuevo = r.p.turno !== v.p.turno;
-		cambiar({ p: r.p, hab: null, previa: null, ocupada: true, mana: ser(r.p, 'yo').mana, aviso: '', ...(nuevo ? { segundos: SEGUNDOS } : {}) });
+		cambiar({ p: r.p, hab: null, previa: null, girando: false, ocupada: true, mana: ser(r.p, 'yo').mana, aviso: '', ...(nuevo ? { segundos: SEGUNDOS } : {}) });
 		marcar();
 		o.escena.contar(r.sucesos, () => {
 			if (!v) return;
 			cambiar({ ocupada: false, fin: v.p.fin, vidas: Object.fromEntries(v.p.seres.map((s) => [s.id, s.vida])) });
+			o.escena.mirar(v.p.seres);
 			if (v.p.fin === 'retirada') return api.cerrar();
 			marcar();
 		});
@@ -158,7 +183,7 @@ export function crearCombate(o: OpcionesCombate) {
 			const p = empezar({ ...q, practica });
 			v = {
 				p, vidas: Object.fromEntries(p.seres.map((s) => [s.id, s.vida])), mana: ser(p, 'yo').mana, hab: null, ocupada: true, segundos: SEGUNDOS, flotantes: [],
-				letrero: null, previa: null, aviso: '', orden, entro: { ...practica }, fin: null
+				letrero: null, previa: null, girando: false, aviso: '', orden, entro: { ...practica }, fin: null
 			};
 			o.escena.abrir(c, p, aviso);
 			cambiar({});
@@ -186,6 +211,7 @@ export function crearCombate(o: OpcionesCombate) {
 				return;
 			}
 			sonar('toque');
+			if (v.girando) cambiar({ girando: false });
 			cambiar({ hab: id === v.hab ? null : id, aviso: '' });
 			const q = calcularPrevia();
 			cambiar({ previa: q, aviso: v.hab && !q ? 'Desde aquí no llega. Muévete y vuelve a apuntar.' : '' });
@@ -195,6 +221,12 @@ export function crearCombate(o: OpcionesCombate) {
 		tocar(x: number, y: number): boolean {
 			if (!v || v.ocupada || v.p.fin) return false;
 			const yo = ser(v.p, 'yo');
+			if (v.girando) {
+				// Vale tocar la flecha o cualquier casilla hacia ese lado; tocarte a ti lo deja.
+				if (x === yo.x && y === yo.y) api.girar(false);
+				else api.quedar(hacia(yo, { x, y }, yo.mira));
+				return false;
+			}
 			const r = ocupa(v.p, x, y);
 			if (r?.bando === 1) {
 				if (v.hab && alcanza(c, v.p, yo, habilidad(v.hab), [x, y])) dar({ t: 'usar', hab: v.hab, en: [x, y] });
@@ -214,18 +246,45 @@ export function crearCombate(o: OpcionesCombate) {
 		},
 		/** Con ratón: el camino hasta la casilla que se señala. */
 		senalar(x: number, y: number) {
-			if (!v || v.ocupada || v.p.fin || v.hab) return o.escena.marcarDedo([], []);
+			if (!v || v.ocupada || v.p.fin || v.hab || v.girando) return o.escena.marcarDedo([], []);
 			const a = alcance(c, v.p, ser(v.p, 'yo'), v.p.pasos);
 			const l = camino(a, x, y);
 			o.escena.marcarDedo(l.slice(1, -1), l.length > 1 ? [l.at(-1)!] : []);
 		},
 		paso(dx: number, dy: number) {
 			if (!v) return;
+			if (v.girando) return void api.quedar([dx, dy]);
 			const yo = ser(v.p, 'yo');
 			if (v.hab) api.elegir(null);
 			dar({ t: 'mover', a: [yo.x + dx, yo.y + dy] });
 		},
 		ordenar: dar,
+		/** Terminar el turno pregunta primero hacia dónde quedas mirando. */
+		girar(si = true) {
+			if (!v || v.ocupada || v.p.fin || v.p.de !== 'yo') return;
+			despertar();
+			sonar('toque');
+			cambiar({ girando: si, hab: null, previa: null, aviso: '' });
+			marcar();
+		},
+		/** Con esa mirada se cierra el turno; sin dirección, de frente al rival más cercano. */
+		quedar(m: Punto | null) {
+			if (!v) return;
+			const yo = ser(v.p, 'yo');
+			dar({ t: 'terminar', hacia: m ?? hacia(yo, rivalDe(v.p, yo) ?? yo, yo.mira) });
+		},
+		sobre: o.sobre,
+		/** Hacia dónde apunta en la pantalla cada una de las cuatro direcciones, en grados. */
+		rumbos() {
+			if (!v) return [];
+			const yo = ser(v.p, 'yo');
+			const q = o.pantalla(yo.x + 0.5, yo.y + 0.5, 0);
+			return ([[0, -1], [1, 0], [0, 1], [-1, 0]] as Punto[]).map((m) => {
+				// El suelo plano: las cuatro direcciones giran con la cámara, no con el terreno.
+				const r = { x: q.x + m[0] * Math.cos(0.59) + m[1] * -Math.sin(0.59), y: q.y + (m[0] * Math.sin(0.59) + m[1] * Math.cos(0.59)) * 0.588 };
+				return { m, grados: (Math.atan2(r.y - q.y, r.x - q.x) * 180) / Math.PI };
+			});
+		},
 		/** Cambia de sitio una habilidad en la barra. */
 		mover(id: string, d: number) {
 			const i = orden.indexOf(id);
@@ -251,7 +310,7 @@ export function crearCombate(o: OpcionesCombate) {
 				if (ahora < 10) sonar('reloj');
 				cambiar({ segundos: ahora });
 			}
-			if (ahora === 0) dar({ t: 'terminar' });
+			if (ahora === 0) api.quedar(null);
 		},
 		aguanta,
 		PASOS

@@ -155,8 +155,22 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 			prueba('pegar entrena el ataque', d.practica.ataque >= 1);
 		}
 		// El rival juega y se aguanta.
+		const encima = await f.evaluate(() => { const m = window.muestra; const e = document.querySelector('.vida.rival').getBoundingClientRect(); const a = m.combate.sobre('piedra'); return { dx: Math.abs(e.left + e.width / 2 - a.x), dy: a.y - e.bottom, dentro: e.top > 0 && e.left > 0 && e.right < innerWidth, texto: document.querySelector('.vida.rival').textContent.trim() }; });
+		prueba('la vida del rival va encima de él, con su número', encima.dx < 8 && encima.dy > -8 && encima.dy < 40 && encima.dentro && Number(encima.texto) > 0, JSON.stringify(encima));
 		if (movil) await cerrojo('button:has-text("Terminar turno")');
 		else await p.keyboard.press('Space');
+		await p.waitForTimeout(250);
+		await dentro('hacia dónde');
+		await foto(p, `${nombre}-mirar`);
+		prueba('al terminar pregunta hacia dónde quedas', (await f.locator('.rumbos button').count()) === 4);
+		if (movil) {
+			// La flecha del suelo también vale: se toca la casilla de abajo.
+			const a = ser(await vista(), 'yo');
+			const q = await enCampo(a.x, a.y + 1);
+			await tocar(q.x, q.y);
+		} else await p.keyboard.press('KeyS');
+		await p.waitForTimeout(100);
+		prueba('quedas mirando hacia donde escogiste', String(ser(await vista(), 'yo').mira) === '0,1', String(ser(await vista(), 'yo').mira));
 		await p.waitForTimeout(700);
 		await foto(p, `${nombre}-rival`);
 		await libre();
@@ -186,6 +200,16 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 			if (hecho && (await f.evaluate((h) => { const c = window.muestra.combate; const r = c.vista.p.seres[1]; return c.ordenar({ t: 'usar', hab: h, en: [r.x, r.y] }); }, h))) await instante(h);
 			await libre();
 		}
+		// Por la espalda: la previa lo dice y el golpe lo cobra.
+		await forzar({ intento: null });
+		const detras = await f.evaluate(() => { const c = window.muestra.combate; const q = c.vista.p; const [a, r] = q.seres; q.accion = true; a.mana = 12; r.estados = []; r.mira = [r.x - a.x, r.y - a.y].map((n) => Math.sign(n)); if (r.mira[0]) r.mira[1] = 0; const h = c.vista.orden.find((id) => { c.elegir(null); c.elegir(id); return c.vista.previa; }); return h && { ...c.vista.previa, vida: r.vida }; });
+		prueba('la previa enseña la espalda en porcentaje', !!detras && detras.flanco === 'espalda' && /espalda \+30 %/.test(await f.textContent('.previa')), JSON.stringify(detras));
+		await p.waitForTimeout(400);
+		await foto(p, `${nombre}-espalda-previa`);
+		await cerrojo('.pegar');
+		await instante('espalda');
+		await libre();
+		prueba('por la espalda pega más', ser(await vista(), 'piedra').vida <= detras.vida - detras.daño);
 		// Se gana…
 		await forzar({ intento: null, seres: { piedra: { vida: 1, estados: [] }, yo: { mana: 12 } } });
 		for (let i = 0; i < 6 && !(v = await vista()).fin; i++) {
@@ -199,9 +223,10 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 		// …se pierde…
 		await boton('Otra vez');
 		await libre();
-		prueba('otra vez: vuelve entera y más fuerte', ser(await vista(), 'piedra').vidaMax > 116);
+		prueba('otra vez: vuelve entera y más fuerte', ser(await vista(), 'piedra').vidaMax > 108);
 		await forzar({ intento: { tipo: 'lluvia', faltan: 1, dir: [0, 0], linea: [], piezas: [0, 1, 2] }, seres: { yo: { vida: 1 } } });
 		await cerrojo('button:has-text("Terminar turno")');
+		await cerrojo('button:has-text("Hacia la piedra")');
 		await instante('lluvia');
 		await libre();
 		prueba('se pierde', (await vista()).fin === 'pierde');

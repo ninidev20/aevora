@@ -1,14 +1,14 @@
 <script lang="ts">
 	// La ficha de cualquiera que participa: lo que tiene, lo que le pasa, por qué y hasta cuándo. En la
 	// tuya además se ordenan las habilidades.
-	import { aguanta, ALTURA, BASE, habilidad, piedraDe, ser, type Ser } from '../nucleo/pelea';
+	import { aguanta, BASE, FLANCO, habilidad, piedraDe, ser, type Ser } from '../nucleo/pelea';
 	import type { Combate, Vista } from './combate';
 	import Icono from './Icono.svelte';
 
 	let { id, combate, v, victorias, cerrar, foco }: { id: string; combate: Combate; v: Vista | null; victorias: number; cerrar: () => void; foco: (el: HTMLElement) => () => void } = $props();
 	const quieta: Ser = $derived.by(() => {
 		const r = piedraDe(victorias);
-		return { id: 'piedra', nombre: 'Piedra con cristales', bando: 1, x: 0, y: 0, vida: r.vidaMax, mana: 0, manaMax: 0, estados: [], ...r };
+		return { id: 'piedra', nombre: 'Piedra con cristales', bando: 1, x: 0, y: 0, vida: r.vidaMax, mira: [0, 1], mana: 0, manaMax: 0, estados: [], ...r };
 	});
 	const s = $derived(v ? ser(v.p, id) : quieta);
 	const mia = $derived(id === 'yo');
@@ -25,17 +25,18 @@
 <div class="fondo">
 	<div class="caja" role="dialog" aria-modal="true" aria-labelledby="ficha" {@attach foco}>
 		<h2 id="ficha">{mia ? 'Tu ficha' : s.nombre}</h2>
-		{#if !mia}<p>Una roca vieja que cuida el claro. Pega de cerca, rueda en línea recta y a veces conjura.{victorias ? ` Ya le ganaste ${victorias} ${victorias === 1 ? 'vez' : 'veces'} y cada vez vuelve más fuerte.` : ''}</p>{/if}
+		{#if !mia}<p>Una roca vieja que cuida el claro. Pega de cerca, lanza cristales, rueda en línea recta y a veces conjura.{victorias ? ` Ya le ganaste ${victorias} ${victorias === 1 ? 'vez' : 'veces'} y cada vez vuelve más fuerte.` : ''}</p>{/if}
 		<dl>
 			<div><dt>Vida</dt><dd>{s.vida} de {s.vidaMax}</dd></div>
 			{#if s.manaMax}<div><dt>Maná</dt><dd>{s.mana} de {s.manaMax}</dd></div>{/if}
 			<div><dt>Ataque</dt><dd>{s.ataque}{#if mia && s.ataque > BASE.ataque}<small>{BASE.ataque} + {s.ataque - BASE.ataque} de práctica</small>{/if}</dd></div>
 			<div><dt>Aguante</dt><dd>{aguanta(s)}{#if aguanta(s) !== s.aguante}<small>normal {s.aguante}</small>{:else if mia && s.aguante > BASE.aguante}<small>{BASE.aguante} + {s.aguante - BASE.aguante} de práctica</small>{/if}</dd></div>
 		</dl>
+		{#if !mia}<p class="mapa"><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="17" y="17" width="26" height="26" rx="4" /><path class="f" d="M30 57l-8-9h16z" /><path class="l" d="M8 19h4v24H8zM48 19h4v24h-4z" /><path class="e" d="M17 5h26v7H17z" /></svg><span>De <b class="f">frente</b>, el daño normal. De <b class="l">lado</b>, {FLANCO.lado} % más. Por la <b class="e">espalda</b>, {FLANCO.espalda} % más. Al cerrar su turno se voltea para cuidarse; mientras conjura o está aturdida, no.</span></p>{/if}
 		{#each s.estados as e (e.id)}<p class="estado"><b>{DICE[e.id][0]}.</b> {DICE[e.id][1]}</p>{/each}
 		{#if intento}<p class="estado"><b>{intento.tipo === 'rodar' ? 'Prepara: rodar.' : 'Prepara: lluvia de cristales.'}</b> {intento.tipo === 'rodar' ? 'Sigue la línea roja, empuja dos casillas y se aturde si choca con una roca.' : `Cae ${intento.faltan === 2 ? 'en dos turnos' : 'al terminar este turno'} sobre las franjas rojas.`}</p>{/if}
 		{#if mia}
-			<p>El daño es lo que pega uno menos lo que aguanta el otro. Desde arriba pegas {ALTURA} más. Cada golpe que das sube tu ataque, y cada uno que recibes, tu aguante.</p>
+			<p>El daño es lo que pega uno menos lo que aguanta el otro. De lado duele {FLANCO.lado} % más y por la espalda, {FLANCO.espalda} % más: fíjate hacia dónde quedas al terminar. Cada golpe que das sube tu ataque, y cada uno que recibes, tu aguante.</p>
 			<h3>Ordena tus habilidades</h3>
 			<ol>
 				{#each v?.orden ?? [] as h, i (h)}
@@ -106,6 +107,29 @@
 		display: block;
 		font: 500 12px/1.3 system-ui, sans-serif;
 		color: #ffd98a;
+	}
+	.mapa {
+		display: flex;
+		align-items: center;
+		gap: 11px;
+	}
+	.mapa svg {
+		flex: none;
+		width: 62px;
+		height: 62px;
+		fill: #96909a;
+	}
+	.mapa .f {
+		fill: #fff6e0;
+		color: #fff6e0;
+	}
+	.mapa .l {
+		fill: #ffb52e;
+		color: #ffb52e;
+	}
+	.mapa .e {
+		fill: #ff7a52;
+		color: #ff7a52;
 	}
 	.estado {
 		padding: 7px 10px;

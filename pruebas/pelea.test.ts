@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { alcance, aguanta, ALTURA, BASE, empezar, franja, habilidad, HABILIDADES, ordenar, PASOS, piedraDe, previa, ser, seVen, tiene, type Orden, type Pelea, type Suceso } from '../src/nucleo/pelea';
+import { alcance, aguanta, BASE, conFlanco, empezar, flanco, FLANCO, franja, habilidad, HABILIDADES, ordenar, PASOS, piedraDe, previa, ser, seVen, tiene, type Orden, type Pelea, type Suceso } from '../src/nucleo/pelea';
 import { crearCampo } from '../src/pueblo3d/campo';
 import { crearCombate } from '../src/pueblo3d/combate';
 import { crearPueblo, PENAS } from '../src/pueblo3d/trazado';
@@ -25,13 +25,44 @@ test('el daño es lo que pega uno menos lo que aguanta el otro, y la previa lo d
 	expect(q.daño).toBe(BASE.ataque + habilidad('tajo').bono - piedraDe(0).aguante);
 	expect(ser(ordenar(c, p, usar('tajo', [39, 8])).p, 'piedra').vida).toBe(r.vida - q.daño);
 });
-test('la altura suma desde arriba y resta desde abajo', () => {
-	const arriba = nueva([36, 10], [37, 10]);
-	const abajo = nueva([37, 10], [36, 10]);
-	const llano = nueva([38, 8], [39, 8]);
+test('la altura no cambia el daño: las peñas son para moverse y cubrirse', () => {
 	const d = (p: Pelea) => previa(c, p, p.seres[0], p.seres[1], habilidad('tajo')).daño;
-	expect(d(arriba) - d(llano)).toBe(ALTURA);
-	expect(d(llano) - d(abajo)).toBe(ALTURA);
+	const [arriba, abajo, llano] = [nueva([36, 10], [37, 10]), nueva([37, 10], [36, 10]), nueva([38, 8], [39, 8])];
+	expect([d(arriba), d(abajo)]).toEqual([d(llano), d(llano)]);
+});
+test('de lado y por la espalda duele más, en porcentaje y al menos un punto', () => {
+	const a = { x: 5, y: 5, mira: [0, 1] as [number, number] };
+	expect([[5, 7], [7, 5], [3, 5], [5, 3], [6, 6], [6, 4], [4, 2], [9, 7]].map(([x, y]) => flanco(a, { x, y }))).toEqual(['frente', 'lado', 'lado', 'espalda', 'frente', 'lado', 'espalda', 'lado']);
+	expect([conFlanco(20, 'frente'), conFlanco(20, 'lado'), conFlanco(20, 'espalda')]).toEqual([20, 23, 26]);
+	expect([conFlanco(2, 'lado'), conFlanco(2, 'espalda'), conFlanco(0, 'espalda'), conFlanco(-4, 'espalda')]).toEqual([3, 3, 0, 0]);
+	expect(FLANCO.espalda).toBeGreaterThan(FLANCO.lado);
+	const p = nueva([38, 8], [39, 8]);
+	const base = previa(c, p, p.seres[0], p.seres[1], habilidad('tajo')).daño;
+	ser(p, 'piedra').mira = [1, 0];
+	const q = previa(c, p, p.seres[0], p.seres[1], habilidad('tajo'));
+	expect(q).toMatchObject({ flanco: 'espalda', daño: Math.round(base * 1.3) });
+	expect(ordenar(c, p, usar('tajo', [39, 8])).sucesos.find((s) => s.t === 'golpe')).toMatchObject({ flanco: 'espalda', daño: q.daño });
+});
+test('tú escoges hacia dónde quedas: girar es gratis y vale también para lo que recibes', () => {
+	const p = nueva([38, 8], [39, 8], { pasos: 0, accion: false });
+	const daño = (hacia?: [number, number]) => (ordenar(c, p, { t: 'terminar', hacia }).sucesos.find((s) => s.t === 'golpe') as { daño: number; flanco: string });
+	expect(daño([1, 0]).daño).toBe(daño().daño);
+	expect(ordenar(c, p, { t: 'girar', hacia: [0, 1] }).p.seres[0].mira).toEqual([0, 1]);
+	expect(ordenar(c, p, { t: 'girar', hacia: [1, 1] }).sucesos).toEqual([]);
+	// Si le das la espalda, la busca.
+	expect(daño([-1, 0]).flanco).toBe('espalda');
+	expect(daño([-1, 0]).daño).toBeGreaterThan(daño([1, 0]).daño);
+});
+test('la piedra se cuida al cerrar su turno: ganarle la espalda cuesta los cuatro pasos', () => {
+	const p = ordenar(c, nueva([38, 8], [39, 8]), fin).p;
+	const [yo, r] = p.seres;
+	const costos = [...alcance(c, p, yo, 9).values()].filter((q) => Math.abs(q.x - r.x) + Math.abs(q.y - r.y) === 1 && flanco(r, q) === 'espalda').map((q) => q.costo);
+	expect(Math.min(...costos)).toBeGreaterThanOrEqual(PASOS);
+	// Mientras conjura no se voltea.
+	const q = nueva([38, 8], [38, 5], { intento: { tipo: 'lluvia', faltan: 2, dir: [0, 0], linea: [], piezas: [0, 1, 2] }, conjuro: 1 });
+	ser(q, 'piedra').estados.push({ id: 'conjurando', turnos: 0 });
+	ser(q, 'piedra').mira = [0, -1];
+	expect(ser(ordenar(c, q, fin).p, 'piedra').mira).toEqual([0, -1]);
 });
 test('subir cuesta un paso más y no se suben dos niveles de un salto', () => {
 	const p = nueva([37, 10], [39, 5]);
@@ -107,11 +138,11 @@ test('cubrirse dobla el aguante, evita el empujón y se acaba en tu próximo tur
 	expect(tipos(r.sucesos)).not.toContain('empuje');
 	expect(tiene(ser(r.p, 'yo'), 'cubierto')).toBe(false);
 });
-test('empujar contra una roca o cuesta abajo duele', () => {
+test('empujar contra una roca duele otra vez; caer de una peña solo mueve', () => {
 	const r = ordenar(c, nueva([38, 10], [37, 10]), usar('embestida', [37, 10]));
-	expect(r.sucesos.find((s) => s.t === 'empuje')).toMatchObject({ choque: true });
+	expect(r.sucesos.find((s) => s.t === 'empuje')).toMatchObject({ choque: true, daño: BASE.ataque + 1 - piedraDe(0).aguante });
 	const s = ordenar(c, nueva([35, 10], [36, 10]), usar('embestida', [36, 10]));
-	expect(s.sucesos.find((q) => q.t === 'empuje')).toMatchObject({ caida: 1 });
+	expect(s.sucesos.find((q) => q.t === 'empuje')).toMatchObject({ caida: 1, choque: false, daño: 0 });
 });
 test('una peña más alta tapa la flecha', () => {
 	expect(seVen(c, [34, 10], [38, 10])).toBe(false);
@@ -141,11 +172,16 @@ function torpe(practica: typeof cero, victorias = 0) {
 	expect(T.mana).toBe(0);
 	return p;
 }
-test('se pierde y se gana: solo pegar no alcanza la primera vez, pero la práctica se queda', () => {
+test('la primera pelea dura entre seis y ocho turnos jugando normal, y la práctica se queda', () => {
 	const uno = torpe(cero);
-	expect(uno.fin).toBe('pierde');
+	expect(uno.fin).toBe('gana');
+	expect(uno.turno).toBeGreaterThanOrEqual(6);
+	expect(uno.turno).toBeLessThanOrEqual(8);
 	expect(uno.practica.ataque).toBeGreaterThan(0);
-	expect(torpe(uno.practica).fin).toBe('gana');
+	// Quien se queda parado pierde.
+	let p = empezar({ yo: [38, 12], piedra: [39, 5], practica: cero, pan: 0, victorias: 0 });
+	for (let i = 0; i < 20 && !p.fin; i++) p = ordenar(c, p, fin).p;
+	expect(p.fin).toBe('pierde');
 });
 test('la misma orden da siempre lo mismo y no toca el estado anterior', () => {
 	const p = nueva([38, 8], [38, 5]);
@@ -157,9 +193,9 @@ test('la sesión de pelea: apunta, confirma, corre el reloj, guarda la práctica
 	const datos = new Map<string, string>();
 	const almacen = { getItem: (k: string) => datos.get(k) ?? null, setItem: (k: string, v: string) => void datos.set(k, v) };
 	const cuenta: Suceso[] = [];
-	const escena = { abrir() {}, cerrar() {}, marcar() {}, marcarDedo() {}, contando: false, contar: (s: unknown[], f: () => void) => (cuenta.push(...(s as Suceso[])), f()) };
+	const escena = { abrir() {}, cerrar() {}, marcar() {}, marcarDedo() {}, mirar() {}, escoger() {}, gastar() {}, contando: false, contar: (s: unknown[], f: () => void) => (cuenta.push(...(s as Suceso[])), f()) };
 	let cerro: unknown = null;
-	const hacer = () => crearCombate({ campo: c, escena, almacen, pantalla: () => ({ x: 0, y: 0 }), alComer() {}, alGanar() {}, alCerrar: (a) => (cerro = a) });
+	const hacer = () => crearCombate({ campo: c, escena, almacen, pantalla: () => ({ x: 0, y: 0 }), sobre: () => null, alComer() {}, alGanar() {}, alCerrar: (a) => (cerro = a) });
 	const k = hacer();
 	k.abrir({ yo: [38, 8], piedra: [39, 8], pan: 0, victorias: 0 });
 	k.elegir('tajo');
@@ -169,6 +205,9 @@ test('la sesión de pelea: apunta, confirma, corre el reloj, guarda la práctica
 	expect(JSON.parse(datos.get('aevora.practica')!).ataque).toBe(1);
 	k.mover('flecha', -1);
 	const turno = k.vista!.p.turno;
+	k.girar();
+	expect(k.vista!.girando).toBe(true);
+	k.girar(false);
 	k.cuadro(61);
 	expect(k.vista!.p.turno).toBe(turno + 1);
 	k.ordenar({ t: 'retirarse' });

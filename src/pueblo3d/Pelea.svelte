@@ -4,6 +4,7 @@
 	import { BASE, habilidad, lista, PAN, PASOS, POCION, SEGUNDOS, ser, tiene } from '../nucleo/pelea';
 	import type { Combate, Vista } from './combate';
 	import Icono from './Icono.svelte';
+	import Vida from './Vida.svelte';
 
 	let { v, combate, verFicha, mudo, callar, otra }: { v: Vista; combate: Combate; ficha: string | null; verFicha: (id: string | null) => void; mudo: boolean; callar: () => void; otra: () => void } = $props();
 	const yo = $derived(ser(v.p, 'yo'));
@@ -14,6 +15,7 @@
 	const ESTADOS: Record<string, string> = { cubierto: 'En guardia', aturdida: 'Aturdida', conjurando: 'Conjura', cristal: 'Piel de cristal', furia: 'Furiosa' };
 	const consejo = $derived.by(() => {
 		if (!mio) return '';
+		if (v.girando) return 'Así te van a encontrar en su turno. Por la espalda duele más.';
 		if (v.aviso) return v.aviso;
 		if (elegida) return elegida.texto;
 		const t = v.p.intento;
@@ -27,9 +29,28 @@
 	const conTeclas = matchMedia('(hover: hover) and (pointer: fine)').matches;
 	$effect(() => {
 		const k = (navigator as unknown as { keyboard?: { getLayoutMap(): Promise<Map<string, string>> } }).keyboard;
-		k?.getLayoutMap().then((m) => (letras = Object.fromEntries(['KeyQ', 'KeyE', 'KeyR'].map((c) => [c, m.get(c)?.toUpperCase() ?? c.slice(3)])))).catch(() => {});
+		k?.getLayoutMap().then((m) => (letras = Object.fromEntries(['KeyQ', 'KeyE', 'KeyR', 'KeyW', 'KeyA', 'KeyS', 'KeyD'].map((c) => [c, m.get(c)?.toUpperCase() ?? c.slice(3)])))).catch(() => {});
 	});
 	const tecla = (c: string) => letras[c] ?? c.slice(3);
+	/** Lleva cada barra encima de su dueño, cuadro a cuadro, y las separa si se enciman. */
+	function seguir(caja: HTMLElement) {
+		let id = 0;
+		const mover = () => {
+			id = requestAnimationFrame(mover);
+			const l = [...caja.children].map((el) => ({ el: el as HTMLElement, q: combate.sobre((el as HTMLElement).dataset.id!) })).filter((a) => a.q);
+			// De abajo hacia arriba: la de atrás sube lo justo para que se lean las dos.
+			l.sort((a, b) => b.q!.y - a.q!.y);
+			const puestas: { x: number; y: number }[] = [];
+			for (const { el, q } of l) {
+				let y = q!.y;
+				for (const p of puestas) if (Math.abs(p.x - q!.x) < 62 && Math.abs(p.y - y) < 18) y = p.y - 18;
+				puestas.push({ x: q!.x, y });
+				el.style.transform = `translate(${q!.x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+			}
+		};
+		mover();
+		return () => cancelAnimationFrame(id);
+	}
 	const resta = $derived(Math.ceil(v.segundos));
 	const gano = $derived({ ataque: v.p.practica.ataque - v.entro.ataque, aguante: v.p.practica.aguante - v.entro.aguante });
 </script>
@@ -37,19 +58,24 @@
 <div class="marcador">
 	<button type="button" class={['quien', { turno: v.p.de === 'yo' }]} onclick={() => verFicha('yo')} aria-label={`Tú: ${v.vidas.yo} de ${yo.vidaMax} de vida y ${v.mana} de maná. Ver ficha`}>
 		<b>Tú</b>
-		<span class="barra"><i style:width={`${(v.vidas.yo / yo.vidaMax) * 100}%`} class={{ poca: v.vidas.yo * 3 <= yo.vidaMax }}></i><em>{v.vidas.yo}</em></span>
-		<span class="barra mana"><i style:width={`${(v.mana / yo.manaMax) * 100}%`}></i><em>{v.mana}</em></span>
-		<span class="estados">{#each yo.estados as s (s.id)}<small>{ESTADOS[s.id]}</small>{/each}{#if v.vidas.yo * 3 <= yo.vidaMax && v.vidas.yo}<small class="limite">Al límite: practicas el doble</small>{/if}</span>
+		<span class="barra mana"><i style:width={`${(v.mana / yo.manaMax) * 100}%`}></i><em>Maná {v.mana}</em></span>
+		<span class="estados">{#each yo.estados as s (s.id)}<small>{ESTADOS[s.id]}</small>{/each}{#if v.vidas.yo * 3 <= yo.vidaMax && v.vidas.yo}<small class="limite">Practicas el doble</small>{/if}</span>
 	</button>
 	<div class={['reloj', { prisa: resta <= 10 && mio }]}>
 		<svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" /><circle class="va" cx="22" cy="22" r="19" pathLength="100" stroke-dasharray={`${(v.segundos / SEGUNDOS) * 100} 100`} /></svg>
 		<b role="timer" aria-label={`${resta} segundos`}>{v.p.de === 'yo' ? resta : '…'}</b>
 	</div>
 	<button type="button" class={['quien', 'rival', { turno: v.p.de !== 'yo' }]} onclick={() => verFicha('piedra')} aria-label={`${rival.nombre}: ${v.vidas.piedra} de ${rival.vidaMax} de vida. Ver ficha`}>
-		<b>Piedra</b>
-		<span class="barra roja"><i style:width={`${(v.vidas.piedra / rival.vidaMax) * 100}%`}></i><em>{v.vidas.piedra}</em></span>
-		<span class="estados">{#each rival.estados as s (s.id)}<small class={{ mala: s.id === 'furia' }}>{ESTADOS[s.id]}</small>{/each}</span>
+		<b>Piedra con cristales</b>
+		<span class="estados">{#each rival.estados as s (s.id)}<small class={{ mala: s.id === 'furia' }}>{ESTADOS[s.id]}</small>{:else}<small class="nada">Ver ficha</small>{/each}</span>
 	</button>
+</div>
+
+<!-- La vida va encima de cada quien: es la convención para todos los que peleen. -->
+<div class="vidas" aria-hidden="true" {@attach seguir}>
+	{#each v.p.seres as s (s.id)}
+		<Vida id={s.id} rival={s.bando === 1} queda={v.vidas[s.id]} max={s.vidaMax} daño={v.previa?.de === s.id ? v.previa.daño : 0} />
+	{/each}
 </div>
 
 {#if v.letrero}{#key v.letrero.n}<p class={['letrero', { rival: v.letrero.de !== 'yo' }]} role="status">{v.letrero.texto}</p>{/key}{/if}
@@ -57,7 +83,8 @@
 {#if v.previa}
 	<div class="previa" style:left={`${v.previa.x}px`} style:top={`${v.previa.y}px`} role="status">
 		<b>−{v.previa.daño}</b>
-		<small>{v.previa.pega} − {v.previa.aguanta}{v.previa.altura ? ` · altura ${v.previa.altura > 0 ? '+' : '−'}${Math.abs(v.previa.altura)}` : ''}</small>
+		<small>{v.previa.pega} − {v.previa.aguanta}</small>
+		{#if v.previa.masque}<small class={v.previa.flanco}>{v.previa.flanco} +{v.previa.masque} %</small>{/if}
 	</div>
 {/if}
 
@@ -83,6 +110,16 @@
 				<button type="button" class="suave chico salir" onclick={() => combate.ordenar({ t: 'retirarse' })} disabled={v.ocupada}>Retirarse</button>
 				<button type="button" class="suave chico" onclick={callar} aria-label={mudo ? 'Poner sonido' : 'Quitar sonido'}><Icono id={mudo ? 'mudo' : 'sonido'} /></button>
 			</div>
+			{#if v.girando}
+				<p class="pregunta">¿Hacia dónde te quedas mirando?</p>
+				<div class="rumbos">
+					{#each combate.rumbos() as r, i (i)}<button type="button" class="suave" onclick={() => combate.quedar(r.m)} aria-label={['Arriba', 'A la derecha', 'Abajo', 'A la izquierda'][i]}><svg viewBox="0 0 24 24" style:rotate={`${r.grados}deg`} aria-hidden="true"><path d="M4 12h15M12 5l7 7-7 7" /></svg>{#if conTeclas}<kbd>{['W', 'D', 'S', 'A'].map((k) => letras[`Key${k}`] ?? k)[i]}</kbd>{/if}</button>{/each}
+				</div>
+				<div class="fila">
+					<button type="button" class="suave volver" onclick={() => combate.girar(false)}>Volver</button>
+					<button type="button" onclick={() => combate.quedar(null)}>Hacia la piedra{#if conTeclas}<kbd>Espacio</kbd>{/if}</button>
+				</div>
+			{:else}
 			<div class="barra-hab">
 				{#each habs as h, i (h.id)}
 					<button type="button" class={['hab', h.arma, { sel: v.hab === h.id }]} disabled={!mio || !lista(v.p, h)} aria-pressed={v.hab === h.id} onclick={() => combate.elegir(h.id)} title={h.texto}>
@@ -96,8 +133,9 @@
 				<button type="button" class="suave" disabled={!mio || !v.p.accion || !v.p.pan || yo.vida >= yo.vidaMax} onclick={() => combate.ordenar({ t: 'pan' })} title={`Pan del horno: +${PAN} de vida`}><Icono id="pan" /><span>Pan {v.p.pan}</span>{#if conTeclas}<kbd>{tecla('KeyE')}</kbd>{/if}</button>
 				<button type="button" class="suave" disabled={!mio || !v.p.accion || !v.p.pocion || yo.mana >= yo.manaMax} onclick={() => combate.ordenar({ t: 'pocion' })} title={`Poción de Nela: +${POCION} de maná`}><Icono id="pocion" /><span>Maná {v.p.pocion}</span>{#if conTeclas}<kbd>{tecla('KeyR')}</kbd>{/if}</button>
 				{#if elegida && v.previa}<button type="button" class="pegar" onclick={() => combate.elegir(elegida.id)}><b>−{v.previa.daño}</b><span>{elegida.nombre}</span>{#if conTeclas}<kbd>Espacio</kbd>{/if}</button>
-				{:else}<button type="button" disabled={!mio} onclick={() => combate.ordenar({ t: 'terminar' })}><span>Terminar turno</span>{#if conTeclas}<kbd>Espacio</kbd>{/if}</button>{/if}
+				{:else}<button type="button" disabled={!mio} onclick={() => combate.girar()}><span>Terminar turno</span>{#if conTeclas}<kbd>Espacio</kbd>{/if}</button>{/if}
 			</div>
+			{/if}
 		</div>
 	</div>
 {/if}
@@ -113,13 +151,52 @@
 		gap: 6px;
 		width: min(560px, calc(100% - 16px));
 	}
+	.vidas {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+	}
+	.pregunta {
+		margin: 0;
+		font: 700 17px/1.25 Georgia, serif;
+		text-align: center;
+	}
+	.rumbos {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 7px;
+	}
+	.rumbos button {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		min-height: 58px;
+		padding: 0;
+	}
+	.rumbos svg {
+		width: 32px;
+		height: 32px;
+		fill: none;
+		stroke: #3ff5e2;
+		stroke-width: 3;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.rumbos kbd {
+		margin: 0;
+	}
+	.fila .volver {
+		flex: 0 0 auto;
+		padding: 0 16px;
+	}
 	.marcador .quien {
 		display: grid;
 		align-content: start;
 		gap: 3px;
 		min-width: 0;
-		min-height: 58px;
-		padding: 6px 9px 7px;
+		min-height: 50px;
+		padding: 5px 9px 6px;
 		background: #14303ce8;
 		border: 1px solid #f1d7a855;
 		border-radius: 11px;
@@ -147,13 +224,6 @@
 		inset: 0 auto 0 0;
 		background: linear-gradient(#8fe07a, #57b356);
 		transition: width 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
-	}
-	.barra i.poca {
-		background: linear-gradient(#ffc25c, #ee7b3d);
-	}
-	.barra.roja i {
-		inset: 0 0 0 auto;
-		background: linear-gradient(#ff8a78, #d84a3c);
 	}
 	.barra.mana {
 		height: 12px;
@@ -185,6 +255,11 @@
 		background: #2f6a6c;
 		border-radius: 5px;
 		font: 600 11px/1.35 system-ui, sans-serif;
+	}
+	small.nada {
+		padding: 0;
+		background: none;
+		opacity: 0.75;
 	}
 	small.mala {
 		background: #a5382f;
@@ -275,6 +350,10 @@
 	.flota.nulo {
 		color: #bfe6ef;
 	}
+	.flota.espalda {
+		font-size: 21px;
+		color: #ff8a52;
+	}
 	.flota.dato {
 		font-size: 16px;
 		color: #fff3d7;
@@ -311,7 +390,7 @@
 	}
 	.previa {
 		position: absolute;
-		translate: -50% -100%;
+		translate: -50% calc(-100% - 24px);
 		display: grid;
 		justify-items: center;
 		gap: 2px;
@@ -320,6 +399,12 @@
 		border: 1px solid #ffdb8b;
 		border-radius: 9px;
 		white-space: nowrap;
+	}
+	.previa small.lado {
+		color: #ffb52e;
+	}
+	.previa small.espalda {
+		color: #ff8a52;
 	}
 	.previa b {
 		font: 800 21px/1 system-ui, sans-serif;

@@ -5,9 +5,11 @@
 // De Ricardo: daño = lo que pega uno menos lo que aguanta el otro; con un tercio de vida o menos cada
 // golpe entrena el doble; el maná no se rellena por turno; cambiar de arma no gasta el turno; todas
 // las habilidades están a mano; quien pelea tiene ficha de estados; el rival avisa lo que conjura y se
-// le puede desarmar por piezas; 60 segundos por turno.
+// le puede desarmar por piezas; 60 segundos por turno; pegar de lado o por la espalda hace más daño,
+// en porcentaje; cada quien escoge hacia dónde queda mirando; la altura no cambia el daño; la vida va
+// encima de cada quien; las batallas serán contra manadas y rara vez uno contra uno.
 // Propuesta de Klarihel, por probar: cuatro pasos y una acción por turno, los valores, los nombres de
-// las habilidades, lo que hace la altura y la maña de la piedra.
+// las habilidades, los porcentajes de lado y espalda, y la maña de la piedra.
 
 export type Punto = readonly [number, number];
 export type Arma = 'espada' | 'arco' | 'baculo';
@@ -15,8 +17,9 @@ export type EstadoId = 'cubierto' | 'aturdida' | 'conjurando' | 'cristal' | 'fur
 
 export const SEGUNDOS = 60;
 export const PASOS = 4;
-/** Subir un nivel cuesta un paso más; pegar desde arriba suma esto y desde abajo lo resta. */
-export const ALTURA = 4;
+/** Cuánto más duele, en porcentaje, según por dónde llega el golpe. */
+export const FLANCO = { frente: 0, lado: 15, espalda: 30 } as const;
+export type Flanco = keyof typeof FLANCO;
 
 /** El campo: nivel de cada casilla (0, 1, 2) o null si no se pisa. */
 export interface Campo {
@@ -38,6 +41,8 @@ export interface Ser {
 	bando: 0 | 1;
 	x: number;
 	y: number;
+	/** Hacia dónde mira: una de las cuatro direcciones. */
+	mira: Punto;
 	vida: number;
 	vidaMax: number;
 	mana: number;
@@ -65,10 +70,10 @@ export interface Habilidad {
 }
 export const HABILIDADES: readonly Habilidad[] = [
 	{ id: 'tajo', nombre: 'Tajo', arma: 'espada', mana: 0, bono: 10, forma: 'cerca', min: 1, max: 1, empuja: 0, piezas: 1, texto: 'Un golpe firme a la casilla de al lado.' },
-	{ id: 'embestida', nombre: 'Embestida', arma: 'espada', mana: 4, bono: 14, forma: 'carrera', min: 1, max: 4, empuja: 2, piezas: 1, texto: 'Corres en línea recta y empujas dos casillas. Contra una roca o cuesta abajo duele más.' },
-	{ id: 'flecha', nombre: 'Flecha', arma: 'arco', mana: 0, bono: 4, forma: 'tiro', min: 2, max: 5, empuja: 0, piezas: 1, texto: 'De lejos. Necesita ver al rival.' },
-	{ id: 'flecha-raiz', nombre: 'Flecha honda', arma: 'arco', mana: 3, bono: 9, forma: 'tiro', min: 2, max: 6, empuja: 1, piezas: 1, texto: 'Una flecha pesada que empuja una casilla.' },
-	{ id: 'chispa', nombre: 'Chispa', arma: 'baculo', mana: 1, bono: 7, forma: 'rango', min: 1, max: 3, empuja: 0, piezas: 1, texto: 'Un destello corto que pasa por encima de las rocas.' },
+	{ id: 'embestida', nombre: 'Embestida', arma: 'espada', mana: 4, bono: 14, forma: 'carrera', min: 1, max: 4, empuja: 2, piezas: 1, texto: 'Corres en línea recta y empujas dos casillas. Si choca con una roca, le duele otra vez.' },
+	{ id: 'flecha', nombre: 'Flecha', arma: 'arco', mana: 0, bono: 7, forma: 'tiro', min: 2, max: 5, empuja: 0, piezas: 1, texto: 'De lejos. Necesita ver al rival.' },
+	{ id: 'flecha-raiz', nombre: 'Flecha honda', arma: 'arco', mana: 3, bono: 12, forma: 'tiro', min: 2, max: 6, empuja: 1, piezas: 1, texto: 'Una flecha pesada que empuja una casilla.' },
+	{ id: 'chispa', nombre: 'Chispa', arma: 'baculo', mana: 1, bono: 8, forma: 'rango', min: 1, max: 3, empuja: 0, piezas: 1, texto: 'Un destello corto que pasa por encima de las rocas.' },
 	{ id: 'deshilar', nombre: 'Deshilar', arma: 'baculo', mana: 3, bono: 2, forma: 'rango', min: 1, max: 4, empuja: 0, piezas: 2, texto: 'Pega poco, pero desarma dos piezas de lo que el rival conjura.' }
 ];
 export const habilidad = (id: string) => HABILIDADES.find((h) => h.id === id)!;
@@ -103,6 +108,8 @@ export interface Pelea {
 	intento: Intento | null;
 	/** Último turno en que la piedra conjuró. */
 	conjuro: number;
+	/** Último turno en que lanzó un cristal. */
+	tiro: number;
 	practica: Practica;
 	fin: null | 'gana' | 'pierde' | 'retirada';
 }
@@ -110,9 +117,10 @@ export interface Pelea {
 export type Suceso =
 	| { t: 'turno'; de: string; turno: number }
 	| { t: 'mover'; id: string; ruta: Punto[] }
+	| { t: 'girar'; id: string; mira: Punto }
 	| { t: 'arma'; arma: Arma }
 	| { t: 'correr'; id: string; ruta: Punto[] }
-	| { t: 'golpe'; de: string; a: string; con: string; daño: number; vida: number; inmune?: boolean; altura: number; mata: boolean }
+	| { t: 'golpe'; de: string; a: string; con: string; daño: number; vida: number; inmune?: boolean; flanco: Flanco; mata: boolean }
 	| { t: 'empuje'; id: string; ruta: Punto[]; choque: boolean; caida: number; daño: number; vida: number; mata: boolean }
 	| { t: 'practica'; que: keyof Practica; puntos: number; total: number }
 	| { t: 'estado'; id: string; estado: EstadoId; pone: boolean }
@@ -125,7 +133,7 @@ export type Suceso =
 	| { t: 'cura'; id: string; que: 'vida' | 'mana'; cuanto: number }
 	| { t: 'fin'; como: NonNullable<Pelea['fin']> };
 
-export type Orden = { t: 'mover'; a: Punto } | { t: 'usar'; hab: string; en: Punto } | { t: 'cubrirse' } | { t: 'pan' } | { t: 'pocion' } | { t: 'terminar' } | { t: 'retirarse' };
+export type Orden = { t: 'mover'; a: Punto } | { t: 'usar'; hab: string; en: Punto } | { t: 'cubrirse' } | { t: 'pan' } | { t: 'pocion' } | { t: 'girar'; hacia: Punto } | { t: 'terminar'; hacia?: Punto } | { t: 'retirarse' };
 
 const DIRS: readonly Punto[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const clave = (x: number, y: number) => `${x},${y}`;
@@ -135,21 +143,41 @@ export const alLimite = (s: Ser) => s.vida * 3 <= s.vidaMax;
 /** Lo que de verdad aguanta ahora, con sus estados. */
 export const aguanta = (s: Ser) => (tiene(s, 'aturdida') ? 0 : tiene(s, 'cubierto') ? s.aguante * 2 : s.aguante);
 export const ser = (p: Pelea, id: string) => p.seres.find((s) => s.id === id)!;
-const rivalDe = (p: Pelea, s: Ser) => p.seres.find((o) => o.bando !== s.bando && o.vida > 0);
+/** El rival en pie más cercano. */
+export const rivalDe = (p: Pelea, s: Ser) => p.seres.filter((o) => o.bando !== s.bando && o.vida > 0).sort((a, b) => lejos(a, s) - lejos(b, s))[0];
+/** La dirección, de las cuatro, que mejor apunta de un sitio a otro. */
+export function hacia(a: { x: number; y: number }, b: { x: number; y: number }, si: Punto = [0, 1]): Punto {
+	const [dx, dy] = [b.x - a.x, b.y - a.y];
+	if (!dx && !dy) return si;
+	return Math.abs(dx) >= Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
+}
+/** Por dónde le llega a `a` un golpe que viene de `de`. En diagonal exacta, gana quien se defiende. */
+export function flanco(a: { x: number; y: number; mira: Punto }, de: { x: number; y: number }): Flanco {
+	const [dx, dy] = [de.x - a.x, de.y - a.y];
+	const frente = dx * a.mira[0] + dy * a.mira[1];
+	const lado = Math.abs(dx * a.mira[1] - dy * a.mira[0]);
+	return frente >= lado ? 'frente' : -frente > lado ? 'espalda' : 'lado';
+}
+/** La regla de Ricardo (lo que pega menos lo que aguanta), y encima el porcentaje; siempre se nota al menos un punto. */
+export function conFlanco(base: number, f: Flanco): number {
+	if (base <= 0) return 0;
+	return FLANCO[f] ? Math.max(base + 1, Math.round(base * (1 + FLANCO[f] / 100))) : base;
+}
 export const ocupa = (p: Pelea, x: number, y: number) => p.seres.find((s) => s.vida > 0 && s.x === x && s.y === y);
 
 /** El rival crece con cada victoria: así sigue siendo un reto para quien ya practicó. */
-export const piedraDe = (victorias: number) => ({ vidaMax: 116 + 16 * victorias, ataque: 25 + 5 * victorias, aguante: 10 + 7 * victorias });
+export const piedraDe = (victorias: number) => ({ vidaMax: 108 + 14 * victorias, ataque: 22 + 5 * victorias, aguante: 10 + 7 * victorias });
 export const BASE = { vidaMax: 60, manaMax: 12, ataque: 14, aguante: 8 };
 
+const DE_FRENTE = (a: Punto, b: Punto) => hacia({ x: a[0], y: a[1] }, { x: b[0], y: b[1] });
 export function empezar(o: { yo: Punto; piedra: Punto; practica: Practica; pan: number; victorias: number }): Pelea {
 	const r = piedraDe(o.victorias);
 	return {
 		turno: 1,
 		de: 'yo',
 		seres: [
-			{ id: 'yo', nombre: 'Tú', bando: 0, x: o.yo[0], y: o.yo[1], vida: BASE.vidaMax, vidaMax: BASE.vidaMax, mana: BASE.manaMax, manaMax: BASE.manaMax, ataque: BASE.ataque + o.practica.ataque, aguante: BASE.aguante + o.practica.aguante, estados: [] },
-			{ id: 'piedra', nombre: 'Piedra con cristales', bando: 1, x: o.piedra[0], y: o.piedra[1], vida: r.vidaMax, vidaMax: r.vidaMax, mana: 0, manaMax: 0, ataque: r.ataque, aguante: r.aguante, estados: [] }
+			{ id: 'yo', nombre: 'Tú', bando: 0, x: o.yo[0], y: o.yo[1], mira: DE_FRENTE(o.yo, o.piedra), vida: BASE.vidaMax, vidaMax: BASE.vidaMax, mana: BASE.manaMax, manaMax: BASE.manaMax, ataque: BASE.ataque + o.practica.ataque, aguante: BASE.aguante + o.practica.aguante, estados: [] },
+			{ id: 'piedra', nombre: 'Piedra con cristales', bando: 1, x: o.piedra[0], y: o.piedra[1], mira: DE_FRENTE(o.piedra, o.yo), vida: r.vidaMax, vidaMax: r.vidaMax, mana: 0, manaMax: 0, ataque: r.ataque, aguante: r.aguante, estados: [] }
 		],
 		pasos: PASOS,
 		accion: true,
@@ -158,6 +186,7 @@ export function empezar(o: { yo: Punto; piedra: Punto; practica: Practica; pan: 
 		pocion: 1,
 		intento: null,
 		conjuro: 0,
+		tiro: 0,
 		practica: { ...o.practica },
 		fin: null
 	};
@@ -236,12 +265,12 @@ export function alcanza(c: Campo, p: Pelea, s: Ser, h: Habilidad, en: Punto): bo
 export const inmune = (a: Ser, h: { arma?: Arma }) => h.arma === 'arco' && tiene(a, 'cristal');
 
 /** Cuánto haría: la cuenta completa, para mostrarla antes de pegar. */
-export function previa(c: Campo, p: Pelea, de: Ser, a: Ser, h: Habilidad): { daño: number; pega: number; aguanta: number; altura: number; inmune: boolean } {
+export function previa(c: Campo, p: Pelea, de: Ser, a: Ser, h: Habilidad): { daño: number; pega: number; aguanta: number; flanco: Flanco; inmune: boolean } {
 	const desde = h.forma === 'carrera' ? carrera(c, p, de, [a.x, a.y])?.at(-1) ?? ([de.x, de.y] as Punto) : ([de.x, de.y] as Punto);
-	const altura = Math.sign(c.nivel(desde[0], desde[1])! - c.nivel(a.x, a.y)!) * ALTURA;
-	const pega = de.ataque + h.bono + altura;
+	const f = flanco(a, { x: desde[0], y: desde[1] });
+	const pega = de.ataque + h.bono;
 	const no = inmune(a, h);
-	return { daño: no ? 0 : Math.max(0, pega - aguanta(a)), pega, aguanta: aguanta(a), altura, inmune: no };
+	return { daño: no ? 0 : conFlanco(pega - aguanta(a), f), pega, aguanta: aguanta(a), flanco: f, inmune: no };
 }
 
 /** ¿Se puede usar ahora? (Si apunta a algo inmune sí se puede: hace 0.) */
@@ -273,7 +302,7 @@ export function ordenar(c: Campo, antes: Pelea, o: Orden): { p: Pelea; sucesos: 
 			const q = a.get(clave(o.a[0], o.a[1]));
 			if (!q || !q.costo) return nada;
 			s.push({ t: 'mover', id: 'yo', ruta: camino(a, q.x, q.y) });
-			[yo.x, yo.y] = [q.x, q.y];
+			alAndar(yo, s.at(-1)!);
 			p.pasos -= q.costo;
 			break;
 		}
@@ -291,7 +320,9 @@ export function ordenar(c: Campo, antes: Pelea, o: Orden): { p: Pelea; sucesos: 
 				if (ruta.length > 1) s.push({ t: 'correr', id: 'yo', ruta });
 				[yo.x, yo.y] = ruta.at(-1)!;
 			}
-			pegar(c, p, s, yo, a, h.id, q.daño, q.inmune, q.altura);
+			// Para pegar hay que mirar: de paso, quedas de frente a quien le pegaste.
+			yo.mira = hacia(yo, a);
+			pegar(c, p, s, yo, a, h.id, q.daño, q.flanco, q.inmune);
 			if (p.intento?.tipo === 'lluvia' && a.id === 'piedra' && a.vida > 0) desarmar(c, p, s, a, h.piezas, antesDe[0]);
 			if (h.empuja && a.vida > 0) empujar(c, p, s, yo, a, [Math.sign(a.x - yo.x), Math.sign(a.y - yo.y)], h.empuja);
 			break;
@@ -319,9 +350,15 @@ export function ordenar(c: Campo, antes: Pelea, o: Orden): { p: Pelea; sucesos: 
 			s.push({ t: 'cura', id: 'yo', que: 'mana', cuanto });
 			break;
 		}
+		case 'girar':
+			// Girar es gratis, con pasos o sin ellos.
+			if (!girar(s, yo, o.hacia)) return nada;
+			break;
 		case 'terminar':
+			girar(s, yo, o.hacia ?? hacia(yo, rivalDe(p, yo) ?? yo, yo.mira));
 			turnoPiedra(c, p, s);
 			if (!p.fin) {
+				guardarse(c, p, s, ser(p, 'piedra'), yo);
 				p.turno++;
 				p.de = 'yo';
 				p.pasos = PASOS;
@@ -333,6 +370,18 @@ export function ordenar(c: Campo, antes: Pelea, o: Orden): { p: Pelea; sucesos: 
 	return { p, sucesos: s };
 }
 
+const alAndar = (a: Ser, e: Suceso) => {
+	if (e.t !== 'mover' || e.ruta.length < 2) return;
+	const [q, r] = e.ruta.slice(-2);
+	[a.x, a.y] = r;
+	a.mira = [r[0] - q[0], r[1] - q[1]];
+};
+function girar(s: Suceso[], a: Ser, m: Punto): boolean {
+	if (!DIRS.some((d) => d[0] === m[0] && d[1] === m[1]) || (a.mira[0] === m[0] && a.mira[1] === m[1])) return false;
+	a.mira = [m[0], m[1]];
+	s.push({ t: 'girar', id: a.id, mira: a.mira });
+	return true;
+}
 function poner(s: Suceso[], a: Ser, id: EstadoId, turnos: number) {
 	const e = a.estados.find((q) => q.id === id);
 	if (e) e.turnos = Math.max(e.turnos, turnos);
@@ -368,9 +417,9 @@ function trasHerir(p: Pelea, s: Suceso[], a: Ser) {
 		poner(s, a, 'cristal', 2);
 	}
 }
-function pegar(c: Campo, p: Pelea, s: Suceso[], de: Ser, a: Ser, con: string, daño: number, no = false, altura = 0) {
+function pegar(c: Campo, p: Pelea, s: Suceso[], de: Ser, a: Ser, con: string, daño: number, f: Flanco = 'frente', no = false) {
 	const mata = herir(p, s, a, daño);
-	s.push({ t: 'golpe', de: de.id, a: a.id, con, daño, vida: a.vida, inmune: no || undefined, altura, mata });
+	s.push({ t: 'golpe', de: de.id, a: a.id, con, daño, vida: a.vida, inmune: no || undefined, flanco: f, mata });
 	if (de.id === 'yo' && daño > 0) entrenar(p, s, 'ataque');
 	if (a.id === 'yo' && !mata) entrenar(p, s, 'aguante');
 	trasHerir(p, s, a);
@@ -394,7 +443,8 @@ function empujar(c: Campo, p: Pelea, s: Suceso[], de: Ser, a: Ser, [dx, dy]: Pun
 		[a.x, a.y] = [x, y];
 		ruta.push([x, y]);
 	}
-	const daño = choque || caida ? Math.max(0, de.ataque + (choque ? ALTURA : 0) + caida * ALTURA - aguanta(a)) : 0;
+	// Chocar con una roca es otro golpe; caer de una peña solo te cambia de sitio.
+	const daño = choque ? Math.max(0, de.ataque - aguanta(a)) : 0;
 	const mata = herir(p, s, a, daño);
 	if (ruta.length === 1 && !choque) return;
 	s.push({ t: 'empuje', id: a.id, ruta, choque, caida, daño, vida: a.vida, mata });
@@ -436,6 +486,19 @@ function apuntar(c: Campo, p: Pelea, s: Suceso[], a: Ser, dir: Punto) {
 	p.intento = { tipo: 'rodar', faltan: 1, linea: linea(c, a, dir), dir, piezas: [] };
 	s.push({ t: 'anuncia', intento: structuredClone(p.intento) });
 }
+/**
+ * Con qué lado se queda al cerrar su turno: el que más pasos te cueste rodear. Quien va a rodar mira
+ * hacia donde rodará, y quien conjura o está aturdido no se voltea: ahí se le gana la espalda.
+ */
+function guardarse(c: Campo, p: Pelea, s: Suceso[], a: Ser, yo: Ser) {
+	if (tiene(a, 'conjurando') || tiene(a, 'aturdida')) return;
+	if (p.intento?.tipo === 'rodar') return void girar(s, a, p.intento.dir);
+	const tuyas = [...alcance(c, p, yo, PASOS).values()].filter((q) => lejos(q, a) === 1);
+	const peor = (m: Punto) => Math.max(0, ...tuyas.map((q) => FLANCO[flanco({ x: a.x, y: a.y, mira: m }, q)] - q.costo * 3));
+	const directo = hacia(a, yo, a.mira);
+	const mejor = [directo, ...DIRS].reduce((m, d) => (peor(d) < peor(m) ? d : m));
+	girar(s, a, mejor);
+}
 function turnoPiedra(c: Campo, p: Pelea, s: Suceso[]) {
 	const a = ser(p, 'piedra');
 	const yo = ser(p, 'yo');
@@ -476,7 +539,10 @@ function turnoPiedra(c: Campo, p: Pelea, s: Suceso[]) {
 		const roca = !da && (c.obstaculo(x, y) || (c.nivel(x, y) ?? 0) > c.nivel(a.x, a.y)!);
 		s.push({ t: 'rodar', ruta, choca: roca });
 		if (da) {
-			pegar(c, p, s, a, yo, 'rodar', Math.max(0, a.ataque + 4 + furia - aguanta(yo)));
+			{
+				const f = flanco(yo, a);
+				pegar(c, p, s, a, yo, 'rodar', conFlanco(a.ataque + 4 + furia - aguanta(yo), f), f);
+			}
 			if (!p.fin) empujar(c, p, s, a, yo, t.dir, 2);
 		} else if (roca) poner(s, a, 'aturdida', 1);
 		if (p.fin || roca || da) return pasar();
@@ -488,14 +554,17 @@ function turnoPiedra(c: Campo, p: Pelea, s: Suceso[]) {
 	const ir = (q: { x: number; y: number }) => {
 		if (q.x === a.x && q.y === a.y) return;
 		s.push({ t: 'mover', id: 'piedra', ruta: camino(r, q.x, q.y) });
-		[a.x, a.y] = [q.x, q.y];
+		alAndar(a, s.at(-1)!);
 	};
 	const opciones = [...r.values()].sort((m, n) => m.costo - n.costo || m.y - n.y || m.x - n.x);
-	const cerca = opciones.find(junto);
+	// Te busca la espalda y, si le queda a mano, el lado. Furiosa rodea aunque le cueste más.
+	const gana = (q: { x: number; y: number; costo: number }) => FLANCO[flanco(yo, q)] - q.costo * (furia ? 5 : 9);
+	const cerca = opciones.filter(junto).sort((m, n) => gana(n) - gana(m) || m.costo - n.costo)[0];
 	const toca = p.turno >= 2 && p.turno - p.conjuro >= (furia ? 3 : 5);
 	if (toca || (!cerca && p.turno - p.conjuro >= 3 && c.nivel(yo.x, yo.y)! > 0)) {
 		p.conjuro = p.turno;
 		p.intento = { tipo: 'lluvia', faltan: 2, linea: [], dir: [0, 0], piezas: [0, 1, 2] };
+		girar(s, a, hacia(a, yo, a.mira));
 		poner(s, a, 'conjurando', 0);
 		s.push({ t: 'anuncia', intento: structuredClone(p.intento) });
 		return pasar();
@@ -504,11 +573,23 @@ function turnoPiedra(c: Campo, p: Pelea, s: Suceso[]) {
 		ir(cerca);
 		const dir: Punto = [Math.sign(yo.x - a.x), Math.sign(yo.y - a.y)];
 		s.push({ t: 'topetazo', hacia: dir });
-		pegar(c, p, s, a, yo, 'topetazo', Math.max(0, a.ataque + furia + Math.sign(c.nivel(a.x, a.y)! - c.nivel(yo.x, yo.y)!) * ALTURA - aguanta(yo)));
+		a.mira = dir;
+		const f = flanco(yo, a);
+		pegar(c, p, s, a, yo, 'topetazo', conFlanco(a.ataque + furia - aguanta(yo), f), f);
 		if (!p.fin) empujar(c, p, s, a, yo, dir, 1);
 		return pasar();
 	}
-	// No llega: busca quedar en línea para rodar; si no, se acerca.
+	// No llega: un turno sí y uno no te lanza un cristal, así que huir para siempre no sirve.
+	const punteria = opciones.filter((q) => lejos(q, yo) <= 5 && seVen(c, [q.x, q.y], [yo.x, yo.y])).sort((m, n) => lejos(m, yo) - lejos(n, yo) || m.costo - n.costo)[0];
+	if (punteria && p.turno - p.tiro >= 2) {
+		p.tiro = p.turno;
+		ir(punteria);
+		a.mira = hacia(a, yo);
+		const f = flanco(yo, a);
+		pegar(c, p, s, a, yo, 'cristal', conFlanco(a.ataque - 5 + furia - aguanta(yo), f), f);
+		return pasar();
+	}
+	// Si no, busca quedar en línea para rodar; si no, se acerca.
 	const alinea = (q: { x: number; y: number }): Punto | null => {
 		if ((q.x === yo.x) === (q.y === yo.y)) return null;
 		const dir: Punto = [Math.sign(yo.x - q.x), Math.sign(yo.y - q.y)];

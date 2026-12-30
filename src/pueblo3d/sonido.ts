@@ -78,6 +78,11 @@ const SONIDOS: Record<string, () => void> = {
 		tono('sine', 150, 34, 0.42, 1);
 		tono('triangle', 90, 40, 0.3, 0.6);
 	},
+	espalda: () => {
+		ruido('bandpass', 900, 220, 0.2, 1);
+		tono('square', 220, 46, 0.26, 0.5);
+		campana(1480, 0.16, 0.02, 0.5);
+	},
 	cuerda: () => {
 		tono('triangle', 300, 150, 0.13, 0.4);
 		ruido('bandpass', 2600, 900, 0.09, 0.25);

@@ -13,9 +13,12 @@ export interface EscenaPueblo {
 		marcarDedo(ruta: unknown[], dedo: unknown[]): void;
 		contar(s: unknown[], fin: () => void): void;
 		reducir(r: boolean): void;
+		mirar(s: unknown[]): void;
+		escoger(c: readonly [number, number] | null): void;
+		gastar(si: boolean): void;
 		contando: boolean;
 		camara: { foco: [number, number] | null };
-		actores: Record<string, { x: number; y: number }>;
+		actores: Record<string, { x: number; y: number; h: number; alto: number }>;
 	};
 	viajero: { vestir(v: number): void };
 	medir(ancho: number, alto: number, mitad: number): void;

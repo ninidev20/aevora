@@ -77,7 +77,7 @@
 	function tecla(ev: KeyboardEvent) {
 		if (ev.key !== 'Escape') return;
 		if (ficha) ficha = null;
-		else if (pelea) pelea.hab && combate.elegir(null);
+		else if (pelea) pelea.girando ? combate.girar(false) : pelea.hab && combate.elegir(null);
 		else if (paso.turno) pasos.salir();
 		else if (ropero) ropero = false;
 		else if (e.panel) sesion.cerrar();

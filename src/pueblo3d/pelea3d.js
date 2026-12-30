@@ -1,7 +1,7 @@
 // La pelea contada en la escena: casillas en el suelo y cada suceso de las reglas (../nucleo/pelea.ts)
 // con su anticipación, su golpe y su rebote. Las reglas ya decidieron todo; aquí solo se ve y se oye.
 import * as T from 'three';
-import { malla } from './piezas.js';
+import { criatura, malla } from './piezas.js';
 import { sonar, vibrar } from './sonido.ts';
 import { azar, PENA, TERRAZA } from './trazado.ts';
 
@@ -53,6 +53,8 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 		peligro: capa(lleno, 0xff2a1c, 0.5, 0.05),
 		filo: capa(marco(0.1, 0.46), 0xc81e14, 1, 0.055),
 		pisar: capa(marco(0.13, 0.42), 0x3ff5e2, 1, 0.06),
+		flancoLado: capa(marco(0.09, 0.44), 0xffb52e, 1, 0.062),
+		flancoEspalda: capa(marco(0.17, 0.46), 0xff5a2e, 1, 0.063),
 		blanco: capa(marco(0.11, 0.47), 0xffd23f, 1, 0.07),
 		ruta: capa(new T.PlaneGeometry(0.26, 0.26).rotateX(-PI / 2), 0xfff6e0, 0.9, 0.065),
 		dedo: capa(marco(0.07, 0.47), 0xffffff, 0.95, 0.075)
@@ -69,6 +71,34 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 		}
 		m.instanceMatrix.needsUpdate = true;
 	};
+
+	// Hacia dónde mira cada quien: punta clara al frente, barras ámbar a los lados y una gruesa atrás.
+	const forma = (l) => {
+		const g = new T.BufferGeometry();
+		g.setAttribute('position', new T.Float32BufferAttribute(l.flatMap(([a, b, c, d]) => [a, b, c, a, c, d].flatMap(([x, z]) => [x, 0, z])), 3));
+		return g;
+	};
+	const TINTA = (color, opacity = 0.95) => new T.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: T.DoubleSide });
+	const punta = forma([[[-0.3, 0.52], [0, 0.6], [0, 0.92], [0, 0.92]], [[0.3, 0.52], [0, 0.6], [0, 0.92], [0, 0.92]]]);
+	const costados = forma([[[-0.56, -0.3], [-0.47, -0.3], [-0.47, 0.34], [-0.56, 0.34]], [[0.47, -0.3], [0.56, -0.3], [0.56, 0.34], [0.47, 0.34]]]);
+	const espalda = forma([[[-0.44, -0.6], [0.44, -0.6], [0.36, -0.42], [-0.36, -0.42]]]);
+	const materiales = [TINTA(0xfff6e0), TINTA(0xffb52e), TINTA(0xff5a2e)];
+	function rosa() {
+		const g = new T.Group();
+		[punta, costados, espalda].forEach((geo, i) => {
+			const m = new T.Mesh(geo, materiales[i]);
+			m.renderOrder = 4;
+			g.add(m);
+		});
+		raiz.add(g);
+		return g;
+	}
+	// Las cuatro flechas para escoger hacia dónde quedas.
+	const flechas = new T.InstancedMesh(forma([[[-0.4, -0.3], [0.4, -0.3], [0, 0.42], [0, 0.42]]]), TINTA(0x3ff5e2), 4);
+	flechas.count = 0;
+	flechas.frustumCulled = false;
+	flechas.renderOrder = 5;
+	raiz.add(flechas);
 
 	// --- Partículas: una sola llamada para todas ---------------------------------------------------------
 	const N = 140;
@@ -142,7 +172,7 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 
 	// --- Quienes pelean -----------------------------------------------------------------------------------------
 	const actores = {};
-	const nuevo = (id, figura, radio, alto) => ({ id, figura, radio, alto, x: 0, y: 0, h: 0, salto: 0, giro: 0, meta: null, lean: 0, ladeo: 0, rueda: 0, ancho: 1, alza: 1, fase: 0, anda: 0, brazo: [0, 0], fuera: [0, 0], brillo: 0, caido: 0 });
+	const nuevo = (id, figura, radio, alto) => ({ id, figura, radio, alto, x: 0, y: 0, h: 0, salto: 0, giro: 0, meta: null, rosa: rosa(), mira: 0, lean: 0, ladeo: 0, rueda: 0, ancho: 1, alza: 1, fase: 0, anda: 0, brazo: [0, 0], fuera: [0, 0], brillo: 0, caido: 0 });
 	function vestir(a) {
 		const f = a.figura;
 		f.position.set(a.x + a.fuera[0], a.h + a.salto, a.y + a.fuera[1]);
@@ -162,7 +192,7 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 			const p = pie(...ruta[i - 1]);
 			const q = pie(...ruta[i]);
 			const sube = q.y - p.y;
-			a.meta = Math.atan2(q.x - p.x, q.z - p.z);
+			a.meta = a.mira = Math.atan2(q.x - p.x, q.z - p.z);
 			const dura = porCasilla * (1 + min(1, Math.abs(sube)) * 0.55);
 			if (sube > 0.1) sonar('salto');
 			yield* tramo(dura, (k) => {
@@ -206,11 +236,12 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 	};
 
 	let avisar = () => {};
-	const letrero = (a, texto, clase, mas = 0) => avisar({ x: a.x, y: a.y, h: a.h - altoDe(floor(a.x), floor(a.y)) + a.alto * 0.9 + mas, texto, clase });
+	const letrero = (a, texto, clase, mas = 0) => avisar({ x: a.x, y: a.y, h: a.h - altoDe(floor(a.x), floor(a.y)) + a.alto + 0.6 + mas, texto, clase });
 
 	/** El impacto: congela, sacude, destella y suelta pedazos. */
-	function* impacto(a, de, { daño, inmune, con }) {
-		const fuerte = /embestida|rodar|lluvia|flecha-raiz/.test(con) || daño >= 26;
+	function* impacto(a, de, { daño, inmune, con, flanco }) {
+		const atras = flanco === 'espalda';
+		const fuerte = atras || /embestida|rodar|lluvia|flecha-raiz/.test(con) || daño >= 26;
 		const mia = a.id === 'yo';
 		const cubierto = burbuja.visible && mia;
 		const centro = { x: a.x, y: a.h + a.alto * 0.5, z: a.y, suelo: a.h };
@@ -224,21 +255,24 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 			return;
 		}
 		a.brillo = 0.11;
-		pausa = reducido ? 0.03 : fuerte ? 0.13 : 0.085;
-		sacudir(fuerte ? 0.34 : mia ? 0.26 : 0.17);
+		pausa = reducido ? 0.03 : atras ? 0.19 : fuerte ? 0.13 : 0.085;
+		sacudir(atras ? 0.46 : fuerte ? 0.34 : mia ? 0.26 : 0.17);
 		camara.golpe = reducido ? 0 : fuerte ? 0.12 : 0.06;
-		vibrar(fuerte ? 45 : 22);
+		vibrar(atras ? [30, 25, 60] : fuerte ? 45 : 22);
+		if (atras) sonar('espalda');
+		if (flanco && flanco !== 'frente') letrero(a, atras ? '¡Por la espalda!' : 'De lado', atras ? 'espalda' : 'dato', 0.75);
 		sonar(cubierto ? 'escudo' : mia ? 'dolor' : /flecha/.test(con) ? 'clavada' : /chispa|deshilar/.test(con) ? 'zas' : 'tajo');
 		if (fuerte) sonar('fuerte');
 		estallar(centro, fuerte ? 22 : 13, mia ? FUEGO : [...ROCA, ...CRISTAL], { fuerza: fuerte ? 4.4 : 3.2, sube: 3.6, d: fuerte ? 0.24 : 0.18, dir });
 		estallar(centro, 5, [0xffffff], { fuerza: 5, sube: 1.5, t: 0.18, d: 0.22, gravedad: 0 });
 		letrero(a, `−${daño}`, mia ? 'mio' : fuerte ? 'fuerte' : 'daño');
-		anillo(a, fuerte ? 1.7 : 1.1);
+		anillo(a, atras ? 2.3 : fuerte ? 1.7 : 1.1);
+		if (atras) estallar(centro, 16, [0xff5a2e, 0xffb52e, 0xfff6e0], { fuerza: 6, sube: 2, t: 0.35, d: 0.26, gravedad: 2, dir });
 		// Se dobla hacia atrás y vuelve.
 		const local = ang(Math.atan2(dir[0], dir[1]) - a.giro);
 		yield* tramo(0.24, (k) => {
 			const q = sin(min(1, k * 1.15) * PI) * (1 - k * 0.3);
-			a.lean = cos(local) * 0.34 * q;
+			a.lean = cos(local) * (atras ? 0.62 : 0.34) * q;
 			a.ladeo = -sin(local) * 0.34 * q;
 			a.fuera = [dir[0] * 0.2 * q, dir[1] * 0.2 * q];
 			a.alza = 1 - 0.1 * q;
@@ -253,7 +287,11 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 		ondas.t = 0;
 		ondas.r = r;
 	}
-	const encarar = (a, b) => (a.meta = Math.atan2(b.x - a.x, b.y - a.y));
+	const encarar = (a, b) => {
+		a.meta = Math.atan2(b.x - a.x, b.y - a.y);
+		// La marca del suelo solo conoce las cuatro direcciones.
+		a.mira = Math.round(a.meta / (PI / 2)) * (PI / 2);
+	};
 
 	// --- Cómo se cuenta cada cosa -------------------------------------------------------------------------------
 	const yo = () => actores.yo;
@@ -314,6 +352,20 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 			orbe.material.color.set(de ? 0xc9a7ff : 0x9ffcf0);
 			yield* tramo(0.07, (k) => (a.brazo[1] = -2.2 + 1.1 * k));
 			for (let i = 0; i < (de ? 2 : 1); i++) yield* volar(orbe, a, b, 1, 15, 1.1 + i * 0.5, de ? 0xc9a7ff : 0x9ffcf0);
+		},
+		*cristal(a, b) {
+			mirarA(a, b, 0.04);
+			encarar(a, b);
+			yield* tramo(0.3, (k) => {
+				a.alza = 1 - 0.16 * k;
+				a.lean = -0.22 * k;
+				a.ladeo = sin(k * 26) * 0.04;
+			}, frena);
+			a.ladeo = 0;
+			sonar('chispa');
+			orbe.material.color.set(0x8fe9ff);
+			yield* tramo(0.07, (k) => (a.lean = -0.22 + 0.5 * k), acelera);
+			yield* volar(orbe, a, b, 1.15, 14, 0.9, 0x8fe9ff);
 		},
 		*topetazo(a, b) {
 			mirarA(a, b);
@@ -382,6 +434,12 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 			const a = actores[e.id];
 			yield* andar(a, e.ruta, a.id === 'yo' ? 0.17 : 0.22);
 		},
+		*girar(e) {
+			const a = actores[e.id];
+			a.meta = a.mira = Math.atan2(e.mira[0], e.mira[1]);
+			sonar('toque');
+			yield* esperar(0.12);
+		},
 		*correr(e) {
 			const a = actores[e.id];
 			mirarA(a, roca(), 0.06);
@@ -402,7 +460,7 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 		},
 		*golpe(e) {
 			const [a, b] = [actores[e.de], actores[e.a]];
-			const ataque = { tajo: 'tajo', embestida: 'embestida', flecha: 'flecha', 'flecha-raiz': 'flecha', chispa: 'chispa', deshilar: 'chispa' }[e.con];
+			const ataque = { tajo: 'tajo', embestida: 'embestida', flecha: 'flecha', 'flecha-raiz': 'flecha', chispa: 'chispa', deshilar: 'chispa', cristal: 'cristal' }[e.con];
 			if (ataque) yield* ATAQUES[ataque](a, b, e.con);
 			if (e.mata) {
 				lento = reducido ? 1 : 0.32;
@@ -434,7 +492,8 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 				});
 			a.salto = a.lean = 0;
 			if (e.choque || e.caida) {
-				letrero(a, e.choque ? '¡Contra la roca!' : '¡Al suelo!', 'dato', 0.55);
+				letrero(a, e.choque ? '¡Contra la roca!' : '¡Al suelo!', 'dato', 0.75);
+				if (!e.daño) return void sacudir(0.12);
 				if (e.mata) lento = reducido ? 1 : 0.32;
 				yield* impacto(a, null, { daño: e.daño, con: 'embestida' });
 				avisar({ vida: e.id, queda: e.vida });
@@ -627,6 +686,19 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 		}
 	}
 
+	const entera = piedra.figura.children[0]?.children[0];
+	const mallaEntera = entera?.geometry;
+	let gastada = false;
+	function gastar(si) {
+		if (!entera || si === gastada) return;
+		gastada = si;
+		entera.geometry = si ? (rota ??= criatura('piedra-rota').children[0].children[0].geometry) : mallaEntera;
+		if (!si) return;
+		const a = roca();
+		sonar('quiebra');
+		estallar({ x: a.x, y: a.h + 1.1, z: a.y, suelo: a.h }, 20, [...CRISTAL, ...ROCA], { fuerza: 3.6, sube: 4 });
+	}
+	let rota = null;
 	let cola = [];
 	let actual = null;
 	let alAcabar = null;
@@ -652,6 +724,7 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 			encarar(yo(), roca());
 			encarar(roca(), yo());
 			llenar(capas.red, c.casillas);
+			this.mirar(p.seres);
 			viajero.empunar(p.arma);
 			lento = 1;
 			this.marcar({});
@@ -663,7 +736,9 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 			viajero.empunar(null);
 			for (const m of [burbuja, hielo, estela, flecha, orbe, ...mareo, ...conjuro]) m.visible = false;
 			conjuro.forEach((m) => (m.userData.viva = false));
+			gastar(false);
 			for (const a of Object.values(actores)) {
+				raiz.remove(a.rosa);
 				a.figura.rotation.set(0, a.giro, 0);
 				a.figura.scale.setScalar(1);
 				pintar(a.figura, material);
@@ -674,12 +749,34 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 		},
 		/** Qué casillas se señalan: { mover, alcance, peligro, blanco, ruta, dedo }. */
 		marcar(m) {
-			for (const k of ['mover', 'alcance', 'peligro', 'blanco', 'ruta', 'dedo']) llenar(capas[k], m[k] ?? []);
+			for (const k of ['mover', 'alcance', 'peligro', 'blanco', 'flancoLado', 'flancoEspalda', 'ruta', 'dedo']) llenar(capas[k], m[k] ?? []);
 			// Donde se puede pisar aunque sea peligroso: marco turquesa dentro del rojo.
 			const malas = new Set((m.peligro ?? []).map(String));
 			llenar(capas.filo, m.peligro ?? []);
 			llenar(capas.pisar, (m.mover ?? []).filter((c) => malas.has(String(c))));
 		},
+		/** Deja a cada quien mirando hacia donde dicen las reglas. */
+		mirar(seres) {
+			for (const s of seres) {
+				const a = actores[s.id];
+				if (a && s.vida > 0) a.meta = a.mira = Math.atan2(s.mira[0], s.mira[1]);
+			}
+		},
+		/** Las cuatro flechas alrededor de una casilla; con null se quitan. */
+		escoger(c) {
+			flechas.count = c ? 4 : 0;
+			if (!c) return;
+			[[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy], i) => {
+				temp.position.set(c[0] + 0.5 + dx * 1.05, altoDe(...c) + 0.09, c[1] + 0.5 + dy * 1.05);
+				temp.rotation.set(0, Math.atan2(dx, dy), 0);
+				temp.scale.setScalar(1);
+				temp.updateMatrix();
+				flechas.setMatrixAt(i, temp.matrix);
+			});
+			flechas.instanceMatrix.needsUpdate = true;
+		},
+		/** La piedra se ve gastada al pasar de la mitad. */
+		gastar: (si) => gastar(si),
 		marcarDedo(ruta, dedo) {
 			llenar(capas.ruta, ruta);
 			llenar(capas.dedo, dedo);
@@ -723,6 +820,10 @@ export function crearPelea3d(escena, { material, destello, viajero, piedra, DERE
 				vestir(a);
 				const respira = a.anda ? 0 : a.id === 'yo' ? 0.018 : 0.03;
 				a.figura.scale.y *= 1 + respira * sin(t * (a.id === 'yo' ? 3.4 : 2.4));
+				a.rosa.position.set(a.x, a.h + 0.06, a.y);
+				a.rosa.rotation.y += ang(a.mira - a.rosa.rotation.y) * min(1, dt * 14);
+				a.rosa.scale.setScalar(a.id === 'yo' ? 1 : 1.25);
+				a.rosa.visible = !a.caido;
 				a.brillo = max(0, a.brillo - dt);
 				pintar(a.figura, a.brillo > 0 ? destello : material);
 			}

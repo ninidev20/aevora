@@ -54,7 +54,7 @@ function horno() {
 	tube(C.crema, 0, 2.24, -0.25, 0.62, 0.14, 0.62);
 	for (let i = 0; i < 4; i++) tube(C.roble, -1.12, 0.14 + (i % 2) * 0.2, -0.3 + i * 0.18, 0.2, 0.6, 0.2, 1, 0, Math.PI / 2);
 }
-function piedra() {
+function piedra(rota = false) {
 	// La piedra con cristales de la lámina 11: roca facetada, geoda azul con dos ojos y patas de guijarro.
 	const r = [0x96909a, 0xada5ab, 0x7d7685];
 	for (const [x, y, z, w, h, d, c, g] of [[0, 0.78, -0.12, 1.7, 1.36, 1.3, 0, 0.2], [-0.42, 0.98, -0.1, 0.98, 1.06, 1.04, 1, -0.3], [0.44, 0.88, -0.14, 0.96, 1.18, 1.08, 2, 0.4], [0.05, 1.26, -0.2, 1.12, 0.62, 0.92, 1, 0.1], [0, 0.4, 0.02, 1.36, 0.6, 1.14, 2, 0]]) {
@@ -69,10 +69,25 @@ function piedra() {
 	ball(0x27396e, 0, 0.84, 0.5, 0.62, 0.5, 0.3);
 	for (const s of lados) {
 		ball(C.marfil, s * 0.13, 0.86, 0.65, 0.11, 0.17, 0.06);
-		gem(0x8fe9ff, s * 0.62, 1.4, -0.1, 0.26, 0.5, 0.26, -s * 0.5);
+		// Gastada: le falta un cristal del lado y el del otro quedó en un trozo.
+		if (!rota) gem(0x8fe9ff, s * 0.62, 1.4, -0.1, 0.26, 0.5, 0.26, -s * 0.5);
+		else if (s > 0) gem(0x8fe9ff, 0.6, 1.3, -0.1, 0.22, 0.24, 0.22, -0.5);
 		for (const t of lados) ball(r[1], s * 0.42, 0.12, t * 0.3, 0.36, 0.26, 0.42);
 	}
-	gem(0x55c7ea, 0.1, 1.68, -0.2, 0.3, 0.56, 0.3, 0.16);
+	if (!rota) return void gem(0x55c7ea, 0.1, 1.68, -0.2, 0.3, 0.56, 0.3, 0.16);
+	gem(0x55c7ea, 0.1, 1.56, -0.2, 0.26, 0.24, 0.26, 0.16);
+	// Grietas que dejan ver la luz de adentro.
+	const luz = 0x8fe9ff;
+	for (const l of [
+		[[-0.7, 1.24, 0.38], [-0.5, 1.02, 0.52], [-0.62, 0.78, 0.5], [-0.46, 0.52, 0.56]],
+		[[0.3, 1.46, 0.28], [0.44, 1.2, 0.46], [0.7, 1.08, 0.38], [0.66, 0.78, 0.46]],
+		[[0.86, 1.2, -0.2], [0.94, 0.9, -0.06], [0.88, 0.62, -0.24]],
+		[[-0.2, 1.52, 0.2], [-0.1, 1.36, 0.36], [-0.26, 1.24, 0.48]]
+	])
+		for (let i = 1; i < l.length; i++) {
+			beam(C.carbon, l[i - 1], l[i], 0.13);
+			beam(luz, l[i - 1].map((v, k) => v * (k === 1 ? 1 : 1.05)), l[i].map((v, k) => v * (k === 1 ? 1 : 1.05)), 0.055);
+		}
 }
 function roca() {
 	const r = [0x96909a, 0xada5ab, 0x857e8b];
@@ -616,7 +631,7 @@ export function vecino(v) {
 	);
 }
 export function criatura(v) {
-	return articulado([['cuerpo', v === 'piedra' ? armar(piedra).children : make(7, v).children, [0, 0, 0]]], (v === 'piedra' ? 1.05 : [0.69, 0.38, 0.78][v]) * K);
+	return articulado([['cuerpo', v === 'piedra' || v === 'piedra-rota' ? armar(() => piedra(v === 'piedra-rota')).children : make(7, v).children, [0, 0, 0]]], (String(v).startsWith('piedra') ? 1.05 : [0.69, 0.38, 0.78][v]) * K);
 }
 export function molino() {
 	const l = [...make(2, 2).children];

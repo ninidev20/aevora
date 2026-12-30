@@ -77,6 +77,10 @@ const combate = crearCombate({
 	escena: escena.pelea,
 	almacen,
 	pantalla: (x, y, alto) => pantallaDe(x, y, alto),
+	sobre: (id) => {
+		const a = escena.pelea.actores[id];
+		return a ? pantallaDe(a.x, a.y, a.h - altura(a.x, a.y) + a.alto + 0.35) : null;
+	},
 	alComer: () => sesion.anotar((p) => void p.pan--),
 	alGanar: () =>
 		sesion.anotar((p) => {
@@ -311,7 +315,7 @@ function teclaDePelea(ev: KeyboardEvent) {
 	else if (ev.code === 'KeyE') combate.ordenar({ t: 'pan' });
 	else if (ev.code === 'KeyR') combate.ordenar({ t: 'pocion' });
 	else if (ev.code === 'KeyF') dispatchEvent(new CustomEvent('ficha', { detail: 'piedra' }));
-	else if (ev.code === 'Space') v.hab ? combate.elegir(v.hab) : combate.ordenar({ t: 'terminar' });
+	else if (ev.code === 'Space') v.hab ? combate.elegir(v.hab) : v.girando ? combate.quedar(null) : combate.girar();
 	else return false;
 	ev.preventDefault();
 	return true;
