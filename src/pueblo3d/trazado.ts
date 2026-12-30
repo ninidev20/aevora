@@ -4,31 +4,14 @@
 // Sin pantalla ni three.js: aquí solo se decide qué hay en cada casilla y por dónde se camina.
 import { Mapa, type Ancla, type DatosMundo } from '../nucleo/mapa';
 
-export const W = 78;
+import { AGUA, aTramo, azar, HONDO, ruido, TERRAZA } from './base';
+import { bosqueClaro, CENTRO, COSAS_CLARO, nivelClaro, PASO, RINCONES_CLARO, sueloClaro } from './claro';
+export { AGUA, azar, HONDO, ruido, TERRAZA };
+
+/** Ancho del pueblo; de ahí al este sigue la zona de la fuente al claro (claro.ts). */
+export const PUEBLO = 78;
+export const W = 136;
 export const H = 74;
-/** Altura de la terraza del norte y de la hondonada del huerto, en casillas. */
-export const TERRAZA = 2.4;
-export const HONDO = -1.6;
-/** Cuánto baja el agua respecto a su orilla. */
-export const AGUA = 0.55;
-
-/** Números al azar que siempre dan lo mismo para la misma casilla. */
-export function azar(x: number, y: number, s = 0): number {
-	let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1274126177)) | 0;
-	h = Math.imul(h ^ (h >>> 13), 1274126177);
-	return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-/** Ruido suave entre 0 y 1. */
-export function ruido(x: number, y: number, s = 0): number {
-	const i = Math.floor(x);
-	const j = Math.floor(y);
-	const u = (x - i) * (x - i) * (3 - 2 * (x - i));
-	const v = (y - j) * (y - j) * (3 - 2 * (y - j));
-	const a = azar(i, j, s) + (azar(i + 1, j, s) - azar(i, j, s)) * u;
-	const b = azar(i, j + 1, s) + (azar(i + 1, j + 1, s) - azar(i, j + 1, s)) * u;
-	return a + (b - a) * v;
-}
-
 /** Centro del río en cada fila. */
 export const rio = (y: number) => 13.8 + 1.8 * Math.sin((y - 30) / 9);
 const MEDIO_RIO = 3.1;
@@ -59,12 +42,14 @@ export const ESCALERAS: readonly Escalera[] = [
 	{ x: 36, y: 22, a: 5, b: 6, baja: 'sur', de: TERRAZA, a_: 0 },
 	{ x: 4, y: 26, a: 3, b: 6, baja: 'sur', de: TERRAZA, a_: 0 },
 	{ x: 60, y: 34, a: 4, b: 4, baja: 'este', de: 0, a_: HONDO },
-	{ x: 61, y: 21, a: 3, b: 6, baja: 'sur', de: TERRAZA, a_: 0 }
+	{ x: 61, y: 21, a: 3, b: 6, baja: 'sur', de: TERRAZA, a_: 0 },
+	{ x: 98, y: 11, a: 6, b: 5, baja: 'este', de: TERRAZA, a_: 0 }
 ];
 const escaleraEn = (x: number, y: number) => ESCALERAS.find((e) => x >= e.x && y >= e.y && x < e.x + e.a && y < e.y + e.b);
 
 /** Altura de la casilla, sin contar escaleras, puentes ni agua. */
 export function nivel(x: number, y: number): number {
+	if (x >= PUEBLO + 2 || (x >= PUEBLO && y < 21)) return nivelClaro(x, y);
 	if (y < borde(x)) return TERRAZA;
 	// La hondonada del huerto, con el borde un poco irregular.
 	const orilla = 60 + Math.round(1.6 * Math.sin(y / 5)) * (y < 33 || y > 39 ? 1 : 0);
@@ -88,7 +73,7 @@ export const DESAGUE: readonly [number, number][] = [
 /** El estanque de la hondonada. */
 const enEstanque = (x: number, y: number) => ((x + 0.5 - 68.5) / 3.4) ** 2 + ((y + 0.5 - 53.5) / 2.6) ** 2 < 1;
 
-export type Clase = 'pasto' | 'tierra' | 'losa' | 'arena' | 'rio' | 'acequia' | 'desague' | 'estanque' | 'escalera';
+export type Clase = 'pasto' | 'tierra' | 'losa' | 'arena' | 'rio' | 'arroyo' | 'acequia' | 'desague' | 'estanque' | 'escalera';
 const clave = (x: number, y: number) => y * 256 + x;
 const enAcequia = new Set(ACEQUIA.map(([x, y]) => clave(x, y)));
 const enDesague = new Set(DESAGUE.map(([x, y]) => clave(x, y)));
@@ -107,6 +92,9 @@ export const PUENTES: readonly Puente[] = [
 	{ tipo: 'piedra', x: 10, y: 39, a: 10, b: 3, eje: 'x' },
 	{ tipo: 'madera', x: 7, y: 9, a: 10, b: 3, eje: 'x' },
 	{ tipo: 'rojo', x: 8, y: 58, a: 10, b: 3, eje: 'x' },
+	{ tipo: 'piedra', x: 106, y: 12, a: 7, b: 3, eje: 'x' },
+	{ tipo: 'madera', x: 100, y: 24, a: 9, b: 3, eje: 'x' },
+	{ tipo: 'tabla', x: 93, y: 7, a: 2, b: 3, eje: 'y' },
 	{ tipo: 'tabla', x: 22, y: 16, a: 2, b: 3, eje: 'y' },
 	{ tipo: 'tabla', x: 23, y: 29, a: 2, b: 4, eje: 'y' }
 ];
@@ -120,12 +108,6 @@ const arco = (p: Puente, x: number, y: number) => {
 
 // --- Suelo -----------------------------------------------------------------------------------
 export const PLAZA = { x: 38.5, y: 35.5, rx: 8.6, ry: 6.4 };
-function aTramo(x: number, y: number, ax: number, ay: number, bx: number, by: number): number {
-	const dx = bx - ax;
-	const dy = by - ay;
-	const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-	return Math.hypot(x - ax - dx * t, y - ay - dy * t);
-}
 // Calles empedradas: [ax, ay, bx, by, medio ancho].
 const CALLES = [
 	[38.5, 27, 38.5, 74, 2.1],
@@ -151,6 +133,8 @@ const SENDEROS = [
 	[5.8, 59.5, 8, 59.5, 1.3],
 	[18, 59.5, 38, 59.5, 1.2],
 	[38.5, 14.5, 62.5, 16.5, 1.3],
+	[62.5, 16.5, 70, 15.6, 1.3],
+	[70, 15.6, 80, 14, 1.3],
 	[62.5, 16.5, 62.5, 21, 1.2],
 	[62.5, 27, 58, 34, 1.3],
 	[64, 36, 71, 36, 1.2],
@@ -173,6 +157,7 @@ const SENDEROS = [
 export function suelo(x: number, y: number): Clase {
 	const cx = Math.floor(x);
 	const cy = Math.floor(y);
+	if (x >= PUEBLO) return escaleraEn(cx, cy) ? 'escalera' : sueloClaro(x, y);
 	if (enRio(cx, cy)) return 'rio';
 	if (enDesague.has(clave(cx, cy))) return 'desague';
 	if (enAcequia.has(clave(cx, cy))) return 'acequia';
@@ -201,7 +186,7 @@ export function altura(x: number, y: number): number {
 	const p = puenteEn(cx, cy);
 	return nivel(cx, cy) + (p ? arco(p, x, y) : 0);
 }
-export const esAgua = (c: Clase) => c === 'rio' || c === 'desague' || c === 'estanque' || c === 'acequia';
+export const esAgua = (c: Clase) => c === 'rio' || c === 'arroyo' || c === 'desague' || c === 'estanque' || c === 'acequia';
 
 // --- Lo que se coloca encima -------------------------------------------------------------------
 export interface Cosa {
@@ -227,7 +212,8 @@ const HUELLA: Record<string, [number, number]> = {
 	farol: [0.3, 0.3], 'farol-cristal': [0.3, 0.3], 'farol-bandera': [0.3, 0.3],
 	banco: [1.3, 0.4], barriles: [0.9, 0.6], carreta: [1.2, 0.9], cofre: [0.9, 0.6], cartel: [0.3, 0.3], macetas: [0.9, 0.45], mesa: [0.8, 0.5], armas: [1.2, 0.3],
 	roble: [0.45, 0.45], otono: [0.45, 0.45], pino: [0.45, 0.45], cerezo: [0.45, 0.45], manzano: [0.45, 0.45],
-	roca: [0.6, 0.5], tocon: [0.35, 0.35], bote: [0, 0], muelle: [0, 0], baranda: [1.2, 0.2], compuerta: [0, 0], cajas: [0.8, 0.6], tendedero: [1.5, 0.2], pilar: [0.5, 0.5], flores: [0, 0], calabazas: [0.7, 0.5], huerta: [1.9, 1.1], espantapajaros: [0.3, 0.3]
+	roca: [0.6, 0.5], tocon: [0.35, 0.35], bote: [0, 0], muelle: [0, 0], baranda: [1.2, 0.2], compuerta: [0, 0], cajas: [0.8, 0.6], tendedero: [1.5, 0.2], pilar: [0.5, 0.5], flores: [0, 0], calabazas: [0.7, 0.5], huerta: [1.9, 1.1], espantapajaros: [0.3, 0.3],
+	surtidor: [1.9, 1.9], forja: [2.3, 1.7], yunque: [0.5, 0.4], puesto: [1.5, 0.9], runa: [0.55, 0.4], piedras: [0.75, 0.6], colmenas: [1.3, 0.5]
 };
 function cosa(id: string, x: number, y: number, giro = 0, s = 1, alto = 0): Cosa {
 	const [w, d] = HUELLA[id] ?? [0, 0];
@@ -363,7 +349,8 @@ export const COSAS: readonly Cosa[] = [
 	cosa('tocon', 57.8, 47.4),
 	cosa('roca', 20.4, 56.4, 1),
 	cosa('roca', 9.4, 34.6, 2.2),
-	cosa('roca', 72.8, 51.4, 2.2)
+	cosa('roca', 72.8, 51.4, 2.2),
+	...COSAS_CLARO.map((c) => cosa(...c))
 ];
 
 /** El gran arco del sendero: pilares y hueco. */
@@ -394,18 +381,21 @@ export const RINCONES: readonly { id: string; nombre: string; tile: [number, num
 	{ id: 'mirador', nombre: 'Mirador', tile: [7, 20] },
 	{ id: 'barrio', nombre: 'Barrio alto', tile: [49, 15] },
 	{ id: 'huerto', nombre: 'Huerto', tile: [68, 41] },
-	{ id: 'estanque', nombre: 'Estanque', tile: [66, 50] }
+	{ id: 'estanque', nombre: 'Estanque', tile: [66, 50] },
+	...RINCONES_CLARO
 ];
 
 // --- Bosque y hierbas ----------------------------------------------------------------------------
 /** Hasta dónde llega el bosque dentro del mapa; por ahí no se pasa. */
 function enBosque(x: number, y: number): boolean {
 	const m = (ruido(x / 3, y / 3, 21) - 0.5) * 2;
+	if (x > 70 && x < 84 && Math.abs(y + 0.5 - PASO.y) < 2.4) return false;
+	if (x >= PUEBLO) return bosqueClaro(x, y, m);
 	if (Math.abs(x + 0.5 - 38.5) < 4 && y > 60) return y > 71;
 	if (Math.abs(x + 0.5 - 41) < 4 && y < 8) return y < 2;
 	// El rincón del nordeste, tras la escalera, es puro monte.
 	if (x > 65 && y > 19 && y < 29) return true;
-	return x < 1.6 + m || y < 1.8 + m || x > W - 2.4 - m || y > H - 4.4 - m;
+	return x < 1.6 + m || y < 1.8 + m || x > PUEBLO - 2.4 - m || y > H - 4.4 - m;
 }
 
 export interface Pueblo {
@@ -468,23 +458,26 @@ export function crearPueblo(): Pueblo {
 			}
 	};
 	COSAS.forEach(bloquear);
+	for (const s of [-1, 1]) bloquear({ id: '', x: PASO.x, y: PASO.y + s * 2.7, s: 1, giro: 0, w: 0.4, d: 0.4 });
 	for (const s of [-1, 1]) bloquear({ id: '', x: ARCO.x + s * 2.6, y: ARCO.y, s: 1, giro: 0, w: 0.5, d: 0.5 });
 	// El muelle se camina sobre el agua.
 	for (let y = 51; y <= 52; y++) for (let x = 16; x <= 18; x++) terreno[y] = terreno[y].slice(0, x) + '=' + terreno[y].slice(x + 1);
 
 	const libre = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && !col[y][x] && terreno[y][x] === '.' && suelo(x + 0.5, y + 0.5) === 'pasto';
 	const anclas = Object.values(ANCLAS).concat(RINCONES.map((r) => r.tile), [[...CLARO] as [number, number]]);
+	// El claro de las runas queda despejado: ahí se practica.
+	const despejado = (x: number, y: number) => Math.hypot(x - CENTRO.x, y - CENTRO.y) > 9.5;
 	const lejosDeAnclas = (x: number, y: number, r: number) => anclas.every(([a, b]) => Math.hypot(a - x, b - y) > r);
 	const lejosDe = (x: number, y: number, r: number, l: readonly Cosa[]) => l.every((c) => Math.max(Math.abs(c.x - x) - c.w, Math.abs(c.y - y) - c.d) > r);
 	// Delante de una puerta no se planta nada.
-	const tapa = (x: number, y: number) => COSAS.some((c) => /casa|tienda|pana|molino|horno/.test(c.id) && Math.abs(x - c.x) < 3 && y > c.y && y < c.y + 5);
+	const tapa = (x: number, y: number) => COSAS.some((c) => /casa|tienda|pana|molino|horno|forja|puesto/.test(c.id) && Math.abs(x - c.x) < 3 && y > c.y && y < c.y + 5);
 	const mas: Cosa[] = [];
 	const especies = ['roble', 'pino', 'roble', 'otono', 'pino', 'cerezo', 'roble', 'pino'];
 	// Arboledas dentro del pueblo: pocas, en los claros grandes.
 	for (let y = 3; y < H - 3; y++)
 		for (let x = 3; x < W - 3; x++) {
 			if (azar(x, y, 31) > 0.045 + 0.16 * Math.max(0, ruido(x / 6, y / 6, 33) - 0.55)) continue;
-			if (!libre(x, y) || !libre(x + 1, y) || !libre(x, y + 1) || !libre(x - 1, y) || !libre(x, y - 1) || tapa(x, y) || !lejosDeAnclas(x, y, 3)) continue;
+			if (!libre(x, y) || !libre(x + 1, y) || !libre(x, y + 1) || !libre(x - 1, y) || !libre(x, y - 1) || tapa(x, y) || !despejado(x, y) || !lejosDeAnclas(x, y, 3)) continue;
 			if (!lejosDe(x + 0.5, y + 0.5, 1.9, [...COSAS, ...mas])) continue;
 			mas.push(cosa(especies[Math.floor(azar(x, y, 34) * 8)], x + 0.5, y + 0.5, azar(x, y, 35) * 6, 0.82 + azar(x, y, 36) * 0.4));
 		}
