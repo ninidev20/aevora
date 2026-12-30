@@ -538,8 +538,17 @@
 	}
 	@media (max-width: 340px) {
 		.resumen {
-			gap: 8px;
+			gap: 6px;
 			font-size: 12px;
+		}
+		.resumen .chico {
+			padding: 0 5px;
+			font-size: 12px;
+		}
+		.pasos i {
+			width: 9px;
+			height: 9px;
+			margin-left: 2px;
 		}
 		.caja .hab,
 		.caja .cosas button {
