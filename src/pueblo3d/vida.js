@@ -4,6 +4,7 @@
 import * as T from 'three';
 import { K } from './piezas.js';
 import { ACEQUIA, AGUA, azar, CASCADA, H, HONDO, nivel, rio, TERRAZA } from './trazado.ts';
+import { ARROYO, POZA, SALTO } from './claro.ts';
 
 const { sin, cos, PI } = Math;
 export function crearVida(escena, cosas) {
@@ -28,7 +29,11 @@ export function crearVida(escena, cosas) {
 	const de = (r) => cosas.filter((c) => r.test(c.id));
 	const chimeneas = de(/^casa|^tienda|^panaderia/).map((c) => new T.Vector3(-0.861, 3.3, -0.486).multiplyScalar(1.36 * K).applyMatrix4(c.matriz));
 	chimeneas.push(new T.Vector3(0, 2.4 * K, -0.25).applyMatrix4(de(/^horno$/)[0].matriz));
+	for (const c of de(/^forja$/)) chimeneas.push(new T.Vector3(-1, 3.9, -0.66).multiplyScalar(1.04 * K).applyMatrix4(c.matriz));
 	const fuentes = de(/^fuente/);
+	const surtidor = de(/^surtidor$/)[0];
+	const runas = de(/^runa$/);
+	const colmenas = de(/^colmenas$/);
 	const faroles = de(/^farol/).map((c) => {
 		const cristal = c.id === 'farol-cristal';
 		const p = new T.Vector3(cristal ? 0 : 0.638, cristal ? 2.227 : 1.427, 0).multiplyScalar(K).applyMatrix4(c.matriz);
@@ -45,14 +50,29 @@ export function crearVida(escena, cosas) {
 	const gotas = lote(fuentes.length * 21, gema, 0xe3ffff);
 	const petalos = lote(40, gema, 0xffc4d8);
 	const secas = lote(24, gema, 0xffc344);
-	const alas = lote(20, caja, 0xffe494);
-	const brillos = lote(48, gema, 0xffec8a);
+	const alas = lote(34, caja, 0xffe494);
+	const brillos = lote(84, gema, 0xffec8a);
 	const pajaros = lote(12, caja, 0xfff6e2);
+	const arroyo = lote(96, caja, 0xa3f6eb, 0.78);
+	const salto = lote(26, caja, 0xd9fffb, 0.85);
+	const tazas = lote(40, gema, 0xe3ffff);
+	const abejas = lote(12, gema, 0xffcc3d);
 	const canal = lote(ACEQUIA.length * 2, caja, 0xa3f6eb, 0.8);
 	const chorro = lote(26, caja, 0xc9fbf7, 0.9);
 	// La luz de los faroles al ocaso: un charco suave en el suelo y un halo.
 	const charco = new T.CircleGeometry(1, 24);
 	charco.setAttribute('color', new T.BufferAttribute(new Float32Array(charco.attributes.position.count * 3).map((_, i) => (i < 3 ? 1 : 0)), 3));
+	// Las runas alumbran con la misma luz, más verde.
+	for (const r of runas) faroles.push({ p: new T.Vector3(r.x, r.z + 1.2, r.y + 0.3), suelo: r.z, color: 0x4fd0c4 });
+	// Tramos del arroyo con su largo acumulado, para que las vetas corran parejas.
+	const tramos = [];
+	let largoArroyo = 0;
+	for (let k = 1; k < ARROYO.length; k++) {
+		const [a, b] = [ARROYO[k - 1], ARROYO[k]];
+		const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+		tramos.push({ a, dx: (b[0] - a[0]) / l, dy: (b[1] - a[1]) / l, desde: largoArroyo, l });
+		largoArroyo += l;
+	}
 	const luz = lote(faroles.length, charco, 0xffffff, 0.5, { blending: T.AdditiveBlending, vertexColors: true });
 	const halo = lote(faroles.length, bola, 0xffffff, 0.14, { blending: T.AdditiveBlending });
 	faroles.forEach((f, i) => {
@@ -61,7 +81,7 @@ export function crearVida(escena, cosas) {
 		luz.setColorAt(i, new T.Color(f.color));
 		halo.setColorAt(i, new T.Color(f.color));
 	});
-	const lugares = [[35, 29.4], [43, 29.5], [22, 36], [48, 50], [30, 58], [66, 44], [68, 52], [51, 17], [21, 21], [7, 48]].map(([x, y]) => [x, y, nivel(x, y)]);
+	const lugares = [[35, 29.4], [43, 29.5], [22, 36], [48, 50], [30, 58], [66, 44], [68, 52], [51, 17], [21, 21], [7, 48], [90, 18], [104, 22], [94, 30], [122, 16], [118, 31], [122, 35], [113, 27]].map(([x, y]) => [x, y, nivel(x, y)]);
 
 	let t = 0;
 	const cae = (m, i, o, q, abajo, sx) => poner(m, i, o.x + sx + q * 1.5 + 0.3 * sin(7 * q + i), abajo + 2.6 * o.s * (1 - q), o.y + cos(i * 1.8) * 1.2 + q * 0.5, 0.17, 0.045, 0.12, t * 2 + i, q * 6);
@@ -96,6 +116,34 @@ export function crearVida(escena, cosas) {
 			const q = (i / 9 + t * 0.12) % 1;
 			poner(bruma, i, cx - 2.4 + (i % 5) * 1.2 + sin(t * 0.4 + i) * 0.3, -0.2 + q * 1.6, CASCADA + 1 + q * 1.4, 1.7 * sin(q * PI), 1 * sin(q * PI), 1.3 * sin(q * PI), i);
 		}
+		if (vista.x > 70) {
+			for (let i = 0; i < arroyo.count; i++) {
+				const u = (i * 7.31 + t * 1.5) % largoArroyo;
+				const g = tramos.find((q) => u < q.desde + q.l) ?? tramos.at(-1);
+				const lado = ((i * 0.618) % 1) * 1.7 - 0.85;
+				const [x, y] = [g.a[0] + g.dx * (u - g.desde) - g.dy * lado, g.a[1] + g.dy * (u - g.desde) + g.dx * lado];
+				poner(arroyo, i, x, -AGUA + 0.03, y, 0.07, 0.02, 0.2 + 0.32 * Math.abs(sin(i * 2.1 + t * 0.7)), 0, Math.atan2(g.dx, g.dy));
+			}
+			// Anillos que se abren en la poza y el agua que cae del canal.
+			for (let i = 0; i < salto.count; i++) {
+				const q = (i * 0.618 + t * (0.8 + 0.3 * azar(i, 0, 81))) % 1;
+				if (i < 18) poner(salto, i, SALTO.x + 0.42, TERRAZA - AGUA - q * q * TERRAZA, SALTO.y - 0.42 + ((i * 0.377) % 1) * 0.84, 0.04, 0.4, 0.09);
+				else poner(salto, i, POZA.x + 3.4 * sin(i * 2.4), -AGUA + 0.03, POZA.y + 1.9 * cos(i * 2.4), 0.5 * sin(q * PI), 0.02, 0.06);
+			}
+			const e = 1.08 * K;
+			for (let i = 0; i < tazas.count; i++) {
+				// Ocho hilos: cuatro de la taza de arriba y cuatro de la del medio.
+				const q = (t * 1.5 + i * 0.2) % 1;
+				const [r0, h0, h1, r1] = i % 8 < 4 ? [0.5, 1.94, 1.3, 0.74] : [0.86, 1.28, 0.46, 1.2];
+				const a = (i % 8) * (PI / 2) + (i % 8 < 4 ? 0.4 : 0);
+				poner(tazas, i, surtidor.x + sin(a) * (r0 + (r1 - r0) * q) * e, surtidor.z + (h0 + 0.12 * sin(q * PI) + (h1 - h0) * q * q) * e, surtidor.y + cos(a) * (r0 + (r1 - r0) * q) * e, 0.11, 0.16, 0.11);
+			}
+			for (let i = 0; i < abejas.count; i++) {
+				const c = colmenas[i % colmenas.length];
+				const a = t * (1.6 + (i % 3) * 0.4) + i * 2.1;
+				poner(abejas, i, c.x + (1.1 + 0.5 * sin(a * 0.7 + i)) * cos(a), c.z + 0.9 + 0.35 * sin(a * 2.3 + i), c.y + 0.4 + (0.7 + 0.3 * cos(a)) * sin(a), 0.1, 0.09, 0.1);
+			}
+		}
 		fuentes.forEach((o, j) => {
 			const e = o.s * K * (o.id === 'fuente-cristal' ? 1.04 : 1);
 			for (let i = 0; i < 21; i++) {
@@ -119,6 +167,8 @@ export function crearVida(escena, cosas) {
 			}
 		}
 		alas.visible = pajaros.visible = !ocaso;
+		arroyo.visible = salto.visible = tazas.visible = vista.x > 70;
+		abejas.visible = vista.x > 70 && !ocaso;
 		brillos.visible = luz.visible = halo.visible = ocaso;
 		if (ocaso)
 			for (let i = 0; i < brillos.count; i++) {
@@ -162,6 +212,6 @@ export function crearVida(escena, cosas) {
 				poner(chorro, i, 28.22 + ((i * 0.37) % 0.56), TERRAZA - 0.12 - cayendo * cayendo * 2.8, 24 + Math.min(q, 0.42) * 4 + cayendo * 0.9 - 0.1, 0.12, 0.1 + cayendo * 0.4, 0.34 - cayendo * 0.24);
 			}
 		}
-		for (const m of [humo, corriente, caida, espuma, bruma, gotas, petalos, secas, alas, brillos, pajaros, canal, chorro]) if (m.visible) m.instanceMatrix.needsUpdate = true;
+		for (const m of [humo, arroyo, salto, tazas, abejas, corriente, caida, espuma, bruma, gotas, petalos, secas, alas, brillos, pajaros, canal, chorro]) if (m.visible) m.instanceMatrix.needsUpdate = true;
 	};
 }

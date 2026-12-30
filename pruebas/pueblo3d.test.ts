@@ -4,6 +4,9 @@ import { buscarRuta } from '../src/nucleo/rutas';
 import { LUGARES, NOMBRES } from '../src/nucleo/partida';
 import { Caminante } from '../src/nucleo/movimiento';
 import { crearSesion } from '../src/juego/sesion';
+import { enClaro, RINCONES_CLARO, zonaDe } from '../src/pueblo3d/claro';
+import { aMini, deMini, medida } from '../src/pueblo3d/minimapa';
+import { alcancePasos, crearPasos } from '../src/pueblo3d/pasos';
 import { altura, ANCLAS, CLARO, COSAS, crearPueblo, ESCALERAS, esAgua, H, PUENTES, puenteEn, RINCONES, suelo, W } from '../src/pueblo3d/trazado';
 import { colocar } from '../src/pueblo3d/mundo.js';
 import { MODELOS, malla, vecino, viajero } from '../src/pueblo3d/piezas.js';
@@ -95,4 +98,54 @@ test('fundir un modelo no cambia su tamaño: los diseños de Arais quedan como s
 		expect(b.z).toBeCloseTo(a.z, 1);
 	}
 	for (const f of [viajero(0), viajero(1), viajero(2), vecino(0), vecino(1), vecino(2)]) for (const n of ['pierna0', 'pierna1', 'brazo0', 'brazo1']) expect(f.getObjectByName(n)).toBeDefined();
+});
+
+test('de la fuente al claro: se llega caminando desde el arco del sendero, pasando por cada rincón', () => {
+	const { mapa } = crearPueblo();
+	const yo = new Caminante(mapa, ANCLAS.arco_pueblo);
+	const niveles = new Set<number>();
+	for (const r of RINCONES_CLARO) {
+		expect(yo.irA(r.tile)).toEqual(r.tile);
+		for (let k = 0; k < 60 * 60 && yo.estado === 'caminando'; k++) {
+			const antes = altura(yo.x, yo.y);
+			yo.avanzar(1 / 60);
+			// Nadie da un brinco: escaleras y puentes unen las alturas.
+			expect(Math.abs(altura(yo.x, yo.y) - antes)).toBeLessThan(0.3);
+			niveles.add(Math.round(altura(yo.x, yo.y)));
+		}
+		expect(yo.casilla).toEqual(r.tile);
+		expect(zonaDe(yo.x)).toBe('claro');
+	}
+	expect(niveles.has(2) && niveles.has(0)).toBe(true);
+});
+test('practicar pasos: cuatro por turno, rodeando las lajas y sin salir del claro', () => {
+	const { mapa } = crearPueblo();
+	const bloqueada = (x: number, y: number) => mapa.bloqueada(x, y) || !enClaro(x, y);
+	let yo: readonly [number, number] = [122, 16];
+	let marcadas = 0;
+	const p = crearPasos({ bloqueada, yo: () => yo, quieto: () => true, mover: (c) => (yo = c), marcar: (l) => (marcadas = l.length) });
+	p.cuadro('claro', true);
+	expect(marcadas).toBe(0);
+	p.empezar();
+	p.cuadro('claro', true);
+	expect(marcadas).toBeGreaterThan(20);
+	for (const { casilla: [x, y] } of alcancePasos(bloqueada, yo, 4).values()) expect(bloqueada(x, y)).toBe(false);
+	p.tocar(122, 19);
+	expect([yo, p.vista.pasos]).toEqual([[122, 19], 1]);
+	p.tocar(122, 21);
+	expect(yo).toEqual([122, 19]);
+	p.otroTurno();
+	expect([p.vista.turno, p.vista.pasos]).toEqual([2, 4]);
+	p.salir();
+	p.cuadro('claro', true);
+	expect(marcadas).toBe(0);
+});
+test('cada zona tiene su minimapa, y tocarlo devuelve el mismo punto', () => {
+	for (const [z, x, y] of [['pueblo', 38.5, 66.5], ['pueblo', 70.5, 50.5], ['claro', 104.5, 28.5], ['claro', 122.5, 32.5]] as const) {
+		const q = aMini(z, x, y);
+		const m = medida(z);
+		expect(q.u > 0 && q.v > 0 && q.u < m.w && q.v < m.h).toBe(true);
+		const p = deMini(z, q.u, q.v + altura(x, y) * 1.4);
+		expect(Math.hypot(p.x - x, p.y - y)).toBeLessThan(0.01);
+	}
 });

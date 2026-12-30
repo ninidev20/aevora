@@ -3,6 +3,7 @@
 // hacen las caras de arriba, las del sur y las del este.
 import * as T from 'three';
 import { ACEQUIA, AGUA, azar, CASCADA, ESCALERAS, esAgua, H, nivel, rio, ruido, suelo, TERRAZA, W } from './trazado.ts';
+import { SALTO } from './claro.ts';
 
 /** Lo que se pinta alrededor del mapa, en casillas. */
 export const MARGEN = 18;
@@ -19,6 +20,7 @@ const TONOS = {
 	tierra: [0xd9a868, 0xcd9a5d, 0xe0b174],
 	arena: [0xefd79c, 0xe4c98d, 0xf4dfab],
 	rio: [0x339fb0, 0x46bac3, 0x3aabb9],
+	arroyo: [0x339fb0, 0x46bac3, 0x3aabb9],
 	desague: [0x339fb0, 0x46bac3, 0x3aabb9],
 	estanque: [0x3f9f9c, 0x55b7a8, 0x48aba2],
 	acequia: [0x8f7a6c, 0x7f6b62, 0x9a8676],
@@ -179,7 +181,7 @@ export function armarTerreno() {
 					}
 				else if (orilla) {
 					// Bordillo: piedra clara junto a las losas y los canales, pasto en lo demás.
-					const claro = suel === 'losa' || en(agua, vi, vj) && suelo(X0 + vi + 0.5, Y0 + vj + 0.5) !== 'rio' && suelo(X0 + vi + 0.5, Y0 + vj + 0.5) !== 'estanque';
+					const claro = suel === 'losa' || en(agua, vi, vj) && suelo(X0 + vi + 0.5, Y0 + vj + 0.5) !== 'rio' && !['estanque', 'arroyo'].includes(suelo(X0 + vi + 0.5, Y0 + vj + 0.5));
 					const color = claro ? [0xead3a7, 0xdcc296][(x + z) & 1] : suel === 'arena' ? TONOS.arena[(x + z) & 1] : TONOS.pasto[(x * 7 + z) % 3 >>> 0];
 					if (sur) cantos.bloque(x, y1 - 0.14, z + 0.86, x + 1, y1 + (claro ? 0.06 : 0.01), z + 1.08, color);
 					else cantos.bloque(x + 0.86, y1 - 0.14, z, x + 1.08, y1 + (claro ? 0.06 : 0.01), z + 1, color);
@@ -225,6 +227,11 @@ export function armarTerreno() {
 		const x = cx - 3.1 + i * 0.24;
 		const f = 0.08 + 0.18 * azar(i, 1, 61);
 		cantos.bloque(x, -AGUA, CASCADA - 0.2, x + 0.24, TERRAZA - AGUA + 0.02, CASCADA + f, [0x5fcfd4, 0x86e2e0, 0x46bac3, 0xa9efe9][Math.floor(azar(i, 2, 62) * 4)], 0xa9efe9);
+	}
+	// El salto del arroyo: el canal de la fuente cae por el borde del este.
+	for (let i = 0; i < 5; i++) {
+		const z = SALTO.y - 0.5 + i * 0.2;
+		cantos.bloque(SALTO.x - 0.1, -AGUA, z, SALTO.x + 0.26 + 0.12 * azar(i, 3, 61), TERRAZA - AGUA + 0.02, z + 0.2, [0x5fcfd4, 0x86e2e0, 0xa9efe9][i % 3], 0xa9efe9);
 	}
 	// El agua del canal, que aparece al abrir la compuerta.
 	const canal = new Mallero();

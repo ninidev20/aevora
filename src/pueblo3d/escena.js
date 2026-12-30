@@ -182,6 +182,12 @@ transformed.z += transformed.y * .011 * cos(reloj * 1.3 + fase);
 	aro.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
 	escena.add(senales, aro);
 	const vida = crearVida(escena, mundo.cosas);
+	// Casillas turquesa para practicar pasos en el claro de las runas.
+	const casillas = new T.InstancedMesh(new T.PlaneGeometry(0.9, 0.9).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0x14d8c6, transparent: true, opacity: 0.58, depthWrite: false }), 45);
+	casillas.count = 0;
+	casillas.frustumCulled = false;
+	casillas.renderOrder = 3;
+	escena.add(casillas);
 	const pelea = crearPelea3d(escena, { material: plano, destello, viajero, piedra, DERECHA, ARRIBA });
 
 	// --- Acabado C · Suave ---------------------------------------------------------------------------------
@@ -391,6 +397,18 @@ void main(){
 			if (algo) r.shadowMap.needsUpdate = true;
 		},
 		/** Punto de pantalla (de -1 a 1) → dónde se tocó el suelo, contando alturas. */
+		/** Pinta en turquesa las casillas a las que se puede dar un paso. */
+		marcarPasos(l) {
+			casillas.count = Math.min(45, l.length);
+			const o = new T.Object3D();
+			for (let i = 0; i < casillas.count; i++) {
+				const [x, y] = l[i];
+				o.position.set(x + 0.5, altura(x + 0.5, y + 0.5) + 0.04, y + 0.5);
+				o.updateMatrix();
+				casillas.setMatrixAt(i, o.matrix);
+			}
+			casillas.instanceMatrix.needsUpdate = true;
+		},
 		tocar(nx, ny) {
 			const p = new T.Vector3().copy(centro).addScaledVector(DERECHA, (nx * cam.right) / cam.zoom).addScaledVector(ARRIBA, (ny * cam.top) / cam.zoom);
 			// Se baja por el rayo hasta dar con el suelo.

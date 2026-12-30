@@ -238,6 +238,174 @@ function arbusto() {
 	for (let i = 0; i < 4; i++) ball(C.rosa, Math.cos(i * 1.7) * 0.34, 0.5 + 0.08 * (i % 2), 0.2 + Math.sin(i * 1.7) * 0.2, 0.12, 0.12, 0.12);
 }
 
+// --- La zona de la fuente al claro ---------------------------------------------------------------
+/** Un anillo de n bloques alrededor del centro. */
+function anillo(n, r, y, w, h, d, colores) {
+	for (let i = 0; i < n; i++) {
+		const a = ((i + 0.5) * Math.PI * 2) / n;
+		box(colores[i % colores.length], Math.sin(a) * r, y, Math.cos(a) * r, w, h, d, 0, a);
+	}
+}
+function surtidor() {
+	// La fuente vieja de tres tazas: de aquí sale el agua que guía hasta el claro.
+	anillo(12, 1.58, 0.12, 0.92, 0.24, 0.5, [C.piedra, 0x8a8490, 0xa39ca4]);
+	anillo(12, 1.5, 0.42, 0.8, 0.4, 0.26, [C.crema, 0xdcc296]);
+	tube(C.agua, 0, 0.36, 0, 2.8, 0.2, 2.8, 1, 0, 0, 12);
+	tube(C.piedra, 0, 0.7, 0, 0.72, 0.9, 0.72, 0.8, 0, 0, 8);
+	for (let i = 0; i < 4; i++) box(C.crema, Math.sin(i * 1.571) * 0.36, 0.7, Math.cos(i * 1.571) * 0.36, 0.2, 0.76, 0.2, 0, i * 1.571);
+	tube(C.crema, 0, 1.2, 0, 1.76, 0.2, 1.76, 1.5, 0, 0, 12);
+	tube(C.agua, 0, 1.29, 0, 1.5, 0.08, 1.5, 1, 0, 0, 12);
+	tube(C.piedra, 0, 1.54, 0, 0.4, 0.56, 0.4, 0.8, 0, 0, 8);
+	tube(C.crema, 0, 1.86, 0, 0.98, 0.16, 0.98, 1.5, 0, 0, 10);
+	tube(C.agua, 0, 1.94, 0, 0.8, 0.06, 0.8, 1, 0, 0, 10);
+	gem(0x55c7ea, 0, 2.42, 0, 0.42, 0.9, 0.42);
+	gem(0x8fe9ff, 0.17, 2.2, 0.12, 0.22, 0.44, 0.22, -0.4);
+	gem(0x36c4c5, -0.18, 2.2, 0.06, 0.24, 0.5, 0.24, 0.4);
+	for (const s of lados) {
+		// Musgo en las juntas y dos macetas al pie.
+		ball(C.hoja, s * 1.36, 0.6, 0.62, 0.46, 0.16, 0.3);
+		ball(C.verde, s * 1.1, 0.62, 1, 0.3, 0.13, 0.26);
+	}
+}
+function forja() {
+	// Taller abierto por delante: fragua de piedra, fuelle, muro de entramado y techo de tejas grises.
+	const teja = [0x4a5570, 0x566381, 0x3f4a63];
+	box(C.piedra, 0, 0.1, 0, 4.1, 0.2, 2.9);
+	box(C.crema, 0, 0.22, 0, 3.9, 0.06, 2.7);
+	box(C.marfil, 0, 1.4, -1.16, 3.7, 2.3, 0.18);
+	for (const x of [-1.8, -0.6, 0.6, 1.8]) box(C.madera, x, 1.4, -1.1, 0.17, 2.36, 0.22);
+	for (const y of [0.4, 1.3, 2.1]) box(C.madera, 0, y, -1.09, 3.8, 0.15, 0.2);
+	for (const x of [-1.2, 1.2]) beam(C.madera, [x - 0.5, 0.46, -1.02], [x + 0.5, 1.24, -1.02], 0.13);
+	for (const s of lados) {
+		box(C.madera, s * 1.8, 1.36, 0.5, 0.22, 2.3, 0.22);
+		box(C.piedra, s * 1.8, 0.4, 0.5, 0.36, 0.4, 0.36);
+		beam(C.madera, [s * 1.8, 2, 0.5], [s * 1.2, 2.46, 0.5], 0.14);
+		box(C.roble, s * 1.8, 2.3, -0.3, 0.18, 0.18, 1.9);
+	}
+	box(C.roble, 0, 2.5, 0.5, 3.8, 0.2, 0.2);
+	// La fragua, con brasas y su chimenea.
+	box(0x7f7987, -1, 0.62, 0.3, 1.3, 0.8, 1.2);
+	for (const [x, y, z, k] of [[-1.4, 0.5, 0.92, 0], [-0.8, 0.5, 0.92, 1], [-1.1, 0.84, 0.92, 2], [-0.6, 0.84, 0.92, 0]]) box([0x96909a, 0x8a8490, 0xa39ca4][k], x, y, z, 0.5, 0.3, 0.06);
+	box(C.carbon, -1, 1.04, 0.3, 1.1, 0.1, 1);
+	for (let i = 0; i < 6; i++) gem(i % 2 ? 0xff7a2c : 0xffb521, -1.3 + (i % 3) * 0.3, 1.13, 0.2 + (i > 2 ? 0.36 : 0), 0.3, 0.26, 0.3, i);
+	box(C.piedra, -1, 1.2, -0.66, 1.2, 1.9, 0.6);
+	box(C.carbon, -1, 1.4, -0.34, 0.8, 0.6, 0.06);
+	box(C.piedra, -1, 2.7, -0.66, 0.56, 2.2, 0.56);
+	box(C.crema, -1, 3.84, -0.66, 0.74, 0.16, 0.74);
+	// Fuelle, cubeta y herramientas colgadas.
+	box(C.rojo, 0.08, 0.86, 0.3, 0.7, 0.34, 0.46, 0.12);
+	box(C.madera, 0.08, 1.06, 0.3, 0.8, 0.07, 0.52, 0.12);
+	tube(C.roble, 0.86, 0.46, 0.9, 0.52, 0.46, 0.52, 1.1);
+	tube(C.agua, 0.86, 0.7, 0.9, 0.46, 0.03, 0.46);
+	for (let i = 0; i < 4; i++) {
+		beam(0x9fb0bd, [0.2 + i * 0.42, 1.9, -0.98], [0.2 + i * 0.42, 1.36, -0.98], 0.07);
+		box(i % 2 ? 0x9fb0bd : C.laton, 0.2 + i * 0.42, 1.36, -0.96, 0.24, 0.14, 0.08);
+	}
+	box(C.tabla, 1.3, 0.78, -0.62, 1, 0.1, 0.56);
+	for (const s of lados) box(C.madera, 1.3 + s * 0.4, 0.5, -0.62, 0.1, 0.5, 0.46);
+	gem(0xc2ddea, 1.1, 0.9, -0.6, 0.12, 0.1, 0.6);
+	// Techo de una sola agua hacia atrás y un alero corto adelante: así se ve la fragua.
+	for (let r = 0; r < 5; r++)
+		for (let i = 0; i < 8; i++) {
+			if (r === 1 && (i === 1 || i === 2)) continue; // por aquí sale la chimenea
+			box(teja[Math.floor(rand() * 3)], i * 0.56 - 1.96, r < 4 ? 2.46 + r * 0.2 : 3.02, r < 4 ? -1.36 + r * 0.46 : 0.5, 0.54, 0.13, 0.56).rotation.x = r < 4 ? -0.41 : 0.55;
+		}
+	box(C.madera, 0, 3.24, 0.24, 4.6, 0.18, 0.22);
+	for (const s of lados) beam(C.madera, [s * 2.24, 3.2, 0.24], [s * 2.24, 2.34, -1.6], 0.16);
+	for (const s of lados) beam(C.madera, [s * 2.24, 3.2, 0.24], [s * 2.24, 2.84, 0.8], 0.16);
+	// El letrero: un martillo.
+	beam(C.madera, [1.8, 2.3, 0.5], [1.8, 2.3, 1.2], 0.1);
+	box(C.roble, 1.8, 1.96, 1.1, 0.08, 0.5, 0.6);
+	box(C.laton, 1.86, 2.06, 1.1, 0.06, 0.13, 0.34);
+	box(C.laton, 1.86, 1.9, 1.1, 0.05, 0.26, 0.08);
+}
+function yunque() {
+	tube(C.madera, 0, 0.2, 0, 0.62, 0.42, 0.62, 0.9);
+	box(0x4a5570, 0, 0.48, 0, 0.36, 0.2, 0.3);
+	box(0x6b7a94, 0, 0.66, 0, 0.8, 0.2, 0.34);
+	gem(0x6b7a94, 0.5, 0.68, 0, 0.42, 0.2, 0.28);
+	beam(C.roble, [-0.1, 0.82, -0.16], [-0.16, 0.8, 0.36], 0.07);
+	box(0x9fb0bd, -0.1, 0.84, -0.16, 0.3, 0.16, 0.16);
+}
+function puesto() {
+	// Puesto de flores y fruta con toldo a rayas.
+	box(C.roble, 0, 0.42, 0.18, 2.6, 0.84, 0.86);
+	for (let i = 0; i < 5; i++) box(i % 2 ? C.tabla : C.madera, i * 0.52 - 1.04, 0.42, 0.63, 0.5, 0.78, 0.05);
+	box(C.tabla, 0, 0.88, 0.2, 2.8, 0.1, 1);
+	for (const s of lados) {
+		box(C.madera, s * 1.26, 1.2, -0.42, 0.14, 2.4, 0.14);
+		box(C.madera, s * 1.26, 1, 0.62, 0.12, 2, 0.12);
+	}
+	for (let i = 0; i < 7; i++) {
+		const c = i % 2 ? C.marfil : C.rosa;
+		box(c, i * 0.42 - 1.26, 2.2, 0.16, 0.42, 0.1, 1.5).rotation.x = 0.3;
+		ball(c, i * 0.42 - 1.26, 1.94, 0.88, 0.42, 0.3, 0.12);
+	}
+	[[C.rojo, C.amarillo], [C.hoja, C.verde], [0xffb3c6, 0xb18be0], [C.laton, C.rosa]].forEach((l, k) => {
+		box(C.madera, k * 0.62 - 0.94, 0.98, 0.26, 0.54, 0.14, 0.66);
+		for (let i = 0; i < 6; i++) ball(l[i % 2], k * 0.62 - 1.08 + (i % 3) * 0.15, 1.1, 0.12 + (i > 2 ? 0.26 : 0), 0.19, 0.2, 0.19);
+	});
+	ball(C.verde, -1.5, 0.4, 0.6, 0.5, 0.5, 0.5);
+	tube(C.rojo, -1.5, 0.16, 0.6, 0.42, 0.32, 0.42, 1.2);
+	for (let i = 0; i < 4; i++) ball(0xffb3c6, -1.5 + Math.cos(i * 1.6) * 0.18, 0.6, 0.6 + Math.sin(i * 1.6) * 0.18, 0.15, 0.14, 0.15);
+}
+function runa() {
+	// Piedra parada con un signo que alumbra. El signo es un dibujo sin significado todavía.
+	const r = [0x857e8b, 0x96909a, 0x7d7685];
+	const m = box(r[1], 0, 0.92, 0, 0.92, 1.84, 0.5, 0.04);
+	m.geometry = new T.CylinderGeometry(0.36, 0.52, 1, 6);
+	box(r[0], 0, 0.12, 0, 1.3, 0.24, 0.86, 0, 0.2);
+	box(r[2], -0.4, 0.2, 0.24, 0.46, 0.4, 0.4, 0, 0.7);
+	ball(C.hoja, 0.34, 0.26, 0.3, 0.46, 0.2, 0.36);
+	ball(C.verde, -0.08, 1.8, 0, 0.54, 0.16, 0.36);
+	const signo = 0x36c4c5;
+	box(signo, 0, 1.06, 0.215, 0.09, 0.82, 0.09);
+	beam(signo, [0, 1.32, 0.23], [0.2, 1.5, 0.2], 0.09);
+	beam(signo, [0, 1.1, 0.24], [-0.2, 1.3, 0.21], 0.09);
+	beam(signo, [0, 0.78, 0.25], [0.2, 0.94, 0.23], 0.09);
+	gem(signo, 0, 0.6, 0.25, 0.2, 0.2, 0.12);
+}
+function piedras() {
+	// Lajas de distinta altura para rodear, dentro del claro.
+	for (const [x, z, h, w, g, c] of [[-0.3, 0.06, 0.92, 0.72, 0.2, 0], [0.34, 0.18, 0.56, 0.66, -0.3, 1], [0.02, -0.34, 0.66, 0.6, 0.5, 2]]) {
+		const m = box([0x96909a, 0xa39ca4, 0x857e8b][c], x, h / 2, z, w, h, w * 0.9, 0, g);
+		m.geometry = new T.CylinderGeometry(0.44, 0.54, 1, 6);
+		ball(C.hoja, x, h, z, w * 0.62, 0.12, w * 0.54);
+	}
+	gem(0x8fe9ff, 0.52, 0.3, 0.5, 0.24, 0.5, 0.24, -0.3);
+	gem(0x55c7ea, 0.7, 0.22, 0.36, 0.18, 0.36, 0.18, -0.6);
+}
+function colmenas() {
+	box(C.madera, 0, 0.34, 0, 2.4, 0.12, 0.72);
+	for (const s of lados) for (const t of lados) box(C.madera, s * 1.04, 0.16, t * 0.24, 0.14, 0.34, 0.14);
+	for (const [x, k] of [[-0.74, 1], [0, 1.12], [0.74, 0.94]]) {
+		for (let i = 0; i < 4; i++) tube(i % 2 ? 0xe9b452 : 0xffcc64, x, 0.5 + i * 0.2 * k, 0, (0.66 - i * 0.12) * k, 0.21 * k, (0.66 - i * 0.12) * k, 0.88, 0, 0, 9);
+		ball(0xe9b452, x, 0.46 + 0.8 * k, 0, 0.24, 0.2, 0.24);
+		ball(C.carbon, x, 0.56, 0.31 * k, 0.17, 0.17, 0.08);
+	}
+	for (let i = 0; i < 5; i++) ball([0xb18be0, C.rosa, C.marfil][i % 3], i * 0.5 - 1, 0.16, 0.5, 0.2, 0.2, 0.2);
+}
+function glicinas() {
+	// El arco que anuncia la zona: dos troncos torcidos y un techo de racimos lila.
+	for (const s of lados) {
+		tube(C.piedra, s * 2.45, 0.2, 0, 0.9, 0.4, 0.9, 0.86);
+		beam(C.madera, [s * 2.45, 0.3, 0], [s * 2.32, 1.6, 0.08], 0.36);
+		beam(C.madera, [s * 2.32, 1.5, 0.08], [s * 2.5, 2.7, -0.06], 0.3);
+		beam(C.madera, [s * 2.5, 2.6, -0.06], [s * 1.2, 3.4, 0], 0.26);
+		beam(C.roble, [s * 1.3, 3.34, 0], [0, 3.56, 0], 0.26);
+	}
+	const lila = [0xb18be0, 0xc9a7ee, 0x9a73d0, 0xe3cdf7];
+	for (let i = 0; i < 13; i++) {
+		const t = (i / 12) * 2 - 1;
+		const y = 3.5 - 0.72 * t * t;
+		ball(i % 3 ? C.verde : C.hoja, t * 2.45, y + 0.16, (i % 2) * 0.24 - 0.12, 0.8, 0.46, 0.8);
+		for (const z of [-0.26, 0.28]) {
+			const h = 0.46 + rand() * 0.5;
+			for (let k = 0; k < 3; k++) ball(lila[(i + k) % 4], t * 2.4 + (rand() - 0.5) * 0.16, y - 0.12 - k * h * 0.4, z, 0.36 - k * 0.09, 0.36, 0.36 - k * 0.09);
+		}
+	}
+}
+
 /** Copa redonda como el roble aprobado, con otros colores. */
 const CEREZO = { [C.hondo]: 0xb3456f, [C.verde]: 0xef7a9f, [C.hoja]: 0xffb0c8, [C.laton]: 0xffe3ec };
 const conManzanas = () => {
@@ -313,7 +481,16 @@ export const MODELOS = {
 	'flor-rosa': [nueva(florecida(C.rosa)), 1],
 	'flor-amarilla': [nueva(florecida(C.amarillo)), 1],
 	'flor-violeta': [nueva(florecida(0xb18be0)), 1],
-	arbusto: [nueva(arbusto), 1]
+	arbusto: [nueva(arbusto), 1],
+	// De la fuente al claro.
+	surtidor: [nueva(surtidor), 1.08],
+	forja: [nueva(forja), 1.04],
+	yunque: [nueva(yunque), 1],
+	puesto: [nueva(puesto), 1],
+	runa: [nueva(runa), 1],
+	piedras: [nueva(piedras), 1],
+	colmenas: [nueva(colmenas), 1],
+	glicinas: [nueva(glicinas), 1]
 };
 
 // --- De muchas formas sueltas a una sola malla liviana ------------------------------------------
@@ -390,7 +567,7 @@ export function malla(id) {
 		const partes = armarla().children;
 		// En los árboles del fondo y en las florecitas cada bola ocupa pocos píxeles.
 		if (lejos || id.startsWith('flor-')) for (const m of partes) if (m.geometry.type === 'SphereGeometry') m.geometry = BOLA[lejos ? 6 : 0];
-		hechos.set(id, fundir(partes, escala * K, /^(casa|tienda|panaderia)/.test(id) ? VENTANA : /^farol/.test(id) ? FAROL : []));
+		hechos.set(id, fundir(partes, escala * K, /^(casa|tienda|panaderia)/.test(id) ? VENTANA : /^farol/.test(id) ? FAROL : id === 'runa' ? [0x36c4c5] : id === 'forja' ? [0xff7a2c, 0xffb521] : []));
 	}
 	return hechos.get(id);
 }

@@ -5,6 +5,7 @@ import type { Caminante } from '../nucleo/movimiento';
 interface Lugar { x: number; y: number; alto: number }
 export interface EscenaPueblo {
 	vecinos: { id: string; x: number; y: number; espera: number }[];
+	marcarPasos(l: (readonly [number, number])[]): void;
 	pelea: {
 		abrir(c: unknown, p: unknown, aviso: (a: Record<string, unknown>) => void): void;
 		cerrar(): void;

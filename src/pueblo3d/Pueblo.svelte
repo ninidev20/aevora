@@ -8,6 +8,8 @@
 	import Folio from '../interfaz/Folio.svelte';
 	import type { Combate, Vista } from './combate';
 	import type { Minimapa } from './minimapa';
+	import { NOMBRE_ZONA } from './claro';
+	import type { PasosClaro, VistaPasos } from './pasos';
 	import Ficha from './Ficha.svelte';
 	import Pelea from './Pelea.svelte';
 	import { RINCONES } from './trazado';
@@ -22,10 +24,11 @@
 		callar: () => boolean;
 		combate: Combate;
 		pelear: () => void;
+		pasos: PasosClaro;
 		gustos: { traje: number; ocaso: boolean; mudo: boolean };
 		ir: (c: [number, number]) => void;
 	}
-	let { sesion, zoom, mini, irEnMini, vestir, cambiarHora, callar, combate, pelear, gustos, ir }: Props = $props();
+	let { sesion, zoom, mini, irEnMini, vestir, cambiarHora, callar, combate, pelear, pasos, gustos, ir }: Props = $props();
 	// svelte-ignore state_referenced_locally
 	let e: Estado = $state(sesion.estado);
 	$effect(() => {
@@ -43,6 +46,12 @@
 	let pelea: Vista | null = $state.raw(combate.vista);
 	$effect(() => {
 		const quitar = combate.subscribe((v) => (pelea = v));
+		return () => void quitar();
+	});
+	// svelte-ignore state_referenced_locally
+	let paso: VistaPasos = $state.raw(pasos.vista);
+	$effect(() => {
+		const quitar = pasos.subscribe((v) => (paso = v));
 		return () => void quitar();
 	});
 	let ficha: string | null = $state(null);
@@ -69,6 +78,7 @@
 		if (ev.key !== 'Escape') return;
 		if (ficha) ficha = null;
 		else if (pelea) pelea.hab && combate.elegir(null);
+		else if (paso.turno) pasos.salir();
 		else if (ropero) ropero = false;
 		else if (e.panel) sesion.cerrar();
 		else if (e.cerca) sesion.mostrarCerca(false);
@@ -91,13 +101,13 @@
 {:else}
 	<header>
 		<h1>Aevora</h1>
-		<p>El pueblo del molino</p>
+		<p>{NOMBRE_ZONA[paso.zona]}</p>
 		<p class="bolsa">Pan: {e.partida.pan}</p>
 	</header>
 
 	<div class="lado">
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-		<canvas class="mini" aria-label="Mapa del pueblo. Toca un punto para caminar hasta ahí." {@attach (c) => mini.montar(c)} onclick={tocarMini}></canvas>
+		<canvas class="mini" aria-label="Mapa de la zona. Toca un punto para caminar hasta ahí." {@attach (c) => mini.montar(c)} onclick={tocarMini}></canvas>
 		<div class="zoom">
 			<button type="button" onclick={() => (ocaso = cambiarHora())} aria-label={ocaso ? 'Pasar al día' : 'Pasar al ocaso'}>
 				<svg viewBox="0 0 24 24" aria-hidden="true">
@@ -126,6 +136,15 @@
 					<h2 id="ropero">El viajero</h2>
 					<div class="opciones tres">
 						{#each TRAJES as n, i (n)}<button type="button" class={{ suave: traje !== i }} aria-pressed={traje === i} onclick={() => ponerse(i)}>{n}</button>{/each}
+					</div>
+				</section>
+			{:else if paso.turno}
+				<section class="caja" aria-labelledby="pasos">
+					<h2 id="pasos">Turno {paso.turno} · {paso.pasos === 1 ? 'queda 1 paso' : `quedan ${paso.pasos} pasos`}</h2>
+					<p>Toca una casilla turquesa. Rodea las lajas y párate frente a una runa.</p>
+					<div class="opciones pares">
+						<button type="button" onclick={() => pasos.otroTurno()}>Otro turno</button>
+						<button type="button" class="suave" onclick={() => pasos.salir()}>Salir</button>
 					</div>
 				</section>
 			{:else if e.cerca}
@@ -161,6 +180,12 @@
 							{#each e.acciones as a (a)}<button type="button" onclick={() => sesion.actuar(a)}>{a}</button>{/each}
 						{/if}
 					</div>
+				</section>
+			{:else if paso.cerca}
+				<section class="caja" aria-labelledby="claro">
+					<h2 id="claro">Claro de las runas</h2>
+					<p>Siete piedras con signos que alumbran. Aquí puedes practicar los pasos de una pelea, sin rival.</p>
+					<div class="opciones"><button type="button" onclick={() => pasos.empezar()}>Practicar pasos</button></div>
 				</section>
 			{/if}
 			<nav>

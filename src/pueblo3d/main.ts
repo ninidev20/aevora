@@ -15,6 +15,8 @@ import { deMini, Minimapa } from './minimapa';
 import { crearMundo } from './mundo.js';
 import Pueblo from './Pueblo.svelte';
 import { despertar, silenciar } from './sonido';
+import { enClaro, zonaDe } from './claro';
+import { crearPasos } from './pasos';
 import { altura, ANCLAS, H, TERRAZA, W } from './trazado';
 
 const lienzo = document.querySelector<HTMLCanvasElement>('#pueblo')!;
@@ -117,6 +119,19 @@ function entrar() {
 	ajustar();
 }
 
+// --- Practicar pasos en el claro de las runas ------------------------------------------------------------
+const pasos = crearPasos({
+	bloqueada: (x, y) => mapa.bloqueada(x, y) || !enClaro(x, y),
+	yo: () => yo.casilla,
+	quieto: () => yo.estado === 'reposo',
+	mover: (c) => {
+		AJUSTES.velocidadMax = 4.4;
+		paneo.x = paneo.y = 0;
+		yo.irA(c);
+	},
+	marcar: (l) => escena.marcarPasos(l)
+});
+
 // --- Tamaño: un punto del lienzo es un píxel del arte, agrandado por un número entero --------------
 const ZOOMS = [1.7, 1.3, 1, 0.76, 0.58];
 let nivelZoom = 2;
@@ -168,6 +183,7 @@ Object.assign(vista, objetivo());
 
 function caminarA(c: Casilla) {
 	if (!sesion.puedeCaminar() || combate.vista) return;
+	pasos.salir();
 	entrando = false;
 	if (sesion.estado.cerca) sesion.mostrarCerca(false);
 	paneo.x = paneo.y = 0;
@@ -239,6 +255,11 @@ const soltar = (ev: PointerEvent) => {
 		if (combate.tocar(Math.floor(x), Math.floor(y))) dispatchEvent(new CustomEvent('ficha', { detail: 'piedra' }));
 		return;
 	}
+	if (pasos.vista.turno) {
+		const w = escena.tocar(nx, ny);
+		pasos.tocar(Math.floor(w.x), Math.floor(w.y));
+		return;
+	}
 	// ¿Se tocó a un vecino?
 	for (const v of escena.vecinos) {
 		const q = escena.enPantalla(v.x, v.y, 1);
@@ -297,6 +318,11 @@ function teclaDePelea(ev: KeyboardEvent) {
 }
 addEventListener('keydown', (ev: KeyboardEvent) => {
 	if (combate.vista) return void teclaDePelea(ev);
+	if (pasos.vista.turno && PASO[ev.code]) {
+		const [x, y] = yo.casilla;
+		pasos.tocar(x + PASO[ev.code][0], y + PASO[ev.code][1]);
+		return void ev.preventDefault();
+	}
 	if (!DIR[ev.code] || ev.ctrlKey || ev.metaKey || ev.altKey || !sesion.puedeCaminar()) return;
 	ev.preventDefault();
 	teclas.add(ev.code);
@@ -341,7 +367,7 @@ function cuadro(ahora: number) {
 	antes = ahora;
 	t += dt;
 	const ini = performance.now();
-	if (!combate.vista) conTeclas();
+	if (!combate.vista && !pasos.vista.turno) conTeclas();
 	if (entrando && yo.estado === 'reposo') entrar();
 	combate.cuadro(dt);
 	escena.pelea.reducir(reducido.matches);
@@ -363,7 +389,9 @@ function cuadro(ahora: number) {
 		return v ? { x: v.x, y: v.y, alto: ALTOS[id] } : { x: x + 0.5, y: y + 0.5, alto: 0.95 };
 	});
 	escena.cuadro(reducido.matches ? Math.min(dt, 0.004) : dt, yo, p, senales);
-	mini.dibujar(yo, vista, { w: mitad, h: tope }, senales, t);
+	const zona = zonaDe(yo.x);
+	pasos.cuadro(zona, enClaro(...yo.casilla) && yo.estado === 'reposo');
+	mini.dibujar(zona, yo, vista, { w: mitad, h: tope }, senales, t);
 	sesion.cuadro(yo, !combate.vista);
 	medidas.cuadros++;
 	medidas.ms += (performance.now() - ini - medidas.ms) * 0.05;
@@ -371,7 +399,7 @@ function cuadro(ahora: number) {
 	if (!medidas.completo && escena.listos) medidas.completo = performance.now();
 }
 const irEnMini = (u: number, v: number) => {
-	const p = deMini(u, v);
+	const p = deMini(zonaDe(yo.x), u, v);
 	if (p.x >= 0 && p.y >= 0 && p.x < W && p.y < H) caminarA([Math.floor(p.x), Math.floor(p.y)]);
 };
 function pantallaDe(x: number, y: number, h = 0) {
@@ -380,7 +408,7 @@ function pantallaDe(x: number, y: number, h = 0) {
 	return { x: r.left + ((q.x + 1) / 2) * r.width, y: r.top + ((1 - q.y) / 2) * r.height };
 }
 cuadro(performance.now());
-mount(Pueblo, { target: encima, props: { sesion, zoom, mini, irEnMini, vestir, cambiarHora, callar, combate, pelear, gustos: { ...gustos }, ir: (c: Casilla) => caminarA(c) } });
+mount(Pueblo, { target: encima, props: { sesion, zoom, mini, irEnMini, vestir, cambiarHora, callar, combate, pelear, pasos, gustos: { ...gustos }, ir: (c: Casilla) => caminarA(c) } });
 
 // Para las pruebas en navegador.
 (window as unknown as { muestra: unknown }).muestra = {
@@ -394,6 +422,7 @@ mount(Pueblo, { target: encima, props: { sesion, zoom, mini, irEnMini, vestir, c
 	zoom: () => nivelZoom,
 	pantallaDe,
 	pausa,
+	pasos,
 	combate,
 	campo,
 	pelear,

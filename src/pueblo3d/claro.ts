@@ -80,9 +80,9 @@ export const COSAS_CLARO: readonly Dato[] = [
 	// Plaza alta.
 	['surtidor', FUENTE.x, FUENTE.y],
 	['casa-azul', 85, 6.6],
-	['forja', 93, 3.6],
-	['yunque', 96, 6.4, 0.3],
-	['barriles', 89.2, 4.6, 0, 0.9],
+	['forja', 93, 4.5],
+	['yunque', 96.4, 6.5, 0.3],
+	['barriles', 89.4, 5.6, 0, 0.9],
 	['puesto', 86.4, 19.2, Math.PI * 0 + 0.12],
 	['banco', 84.4, 11, 0.5],
 	['banco', 93.4, 18, Math.PI],
@@ -92,7 +92,7 @@ export const COSAS_CLARO: readonly Dato[] = [
 	['farol-bandera', 81.8, 11.2],
 	['macetas', 87.6, 9.4],
 	['macetas', 96.4, 17.6, G],
-	['cerezo', 83, 18.6, 1, 1.15],
+	['cerezo', 84.2, 20, 1, 1.05],
 	['cerezo', 95.4, 20.2, 3, 1],
 	['otono', 81.8, 8.4, 2, 1],
 	['roble', 88.8, 2.4, 2, 1.1],
@@ -145,22 +145,8 @@ export const RINCONES_CLARO: readonly { id: string; nombre: string; tile: [numbe
 /** Donde el campo florece tupido. */
 export const enFlores = (x: number, y: number) => ((x - 120) / 9.5) ** 2 + ((y - 33.4) / 6) ** 2 < 1;
 
-// --- Practicar pasos, como en la zona de prueba: cuatro por turno, en cruz ---------------------------
-export const ALCANCE = 4;
+// --- Practicar pasos: cuatro por turno, con la misma cuenta que la pelea --------------------------------
 export const enClaro = (x: number, y: number) => Math.hypot(x + 0.5 - CENTRO.x, y + 0.5 - CENTRO.y) < CENTRO.r;
-/** Casillas a las que se llega en `pasos` movimientos en cruz, sin salir del claro ni pisar piedras. */
-export function alcance(bloqueada: (x: number, y: number) => boolean, desde: readonly [number, number], pasos = ALCANCE): Map<string, number> {
-	const vistos = new Map<string, number>([[`${desde[0]},${desde[1]}`, 0]]);
-	let borde: (readonly [number, number])[] = [desde];
-	for (let d = 1; d <= pasos; d++) {
-		const otra: [number, number][] = [];
-		for (const [x, y] of borde)
-			for (const [a, b] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
-				if (vistos.has(`${a},${b}`) || !enClaro(a, b) || bloqueada(a, b)) continue;
-				vistos.set(`${a},${b}`, d);
-				otra.push([a, b]);
-			}
-		borde = otra;
-	}
-	return vistos;
-}
+/** ¿En cuál de las dos zonas se está? */
+export const zonaDe = (x: number): 'pueblo' | 'claro' => (x < PASO.x ? 'pueblo' : 'claro');
+export const NOMBRE_ZONA = { pueblo: 'El pueblo del molino', claro: 'De la fuente al claro' };

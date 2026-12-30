@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { ARCO, azar, AGUA, crearPueblo, H, HONDO, nivel, PENAS, PUENTES, rio, suelo, TERRAZA, W } from './trazado.ts';
 import { armarTerreno, pintarSuelo } from './terreno.js';
+import { enFlores, PASO } from './claro.ts';
 
 const G = Math.PI / 2;
 
@@ -21,8 +22,9 @@ export function colocar(pueblo) {
 	for (const c of pueblo.cosas) {
 		if (c.id === 'molino') continue; // tiene partes que se mueven
 		const agua = c.id === 'bote' ? -AGUA + 0.2 : 0;
-		poner(c.id, c.x, c.y, nivel(Math.floor(c.x), Math.floor(c.y)) + agua + (c.alto ?? 0), c.giro, c.s, /casa|tienda|pana|roble|otono|pino|cerezo|manzano|fuente|pozo|horno|farol|carreta/.test(c.id) && !c.id.endsWith('-lejos'));
+		poner(c.id, c.x, c.y, nivel(Math.floor(c.x), Math.floor(c.y)) + agua + (c.alto ?? 0), c.giro, c.s, /casa|tienda|pana|roble|otono|pino|cerezo|manzano|fuente|surtidor|pozo|horno|forja|puesto|farol|carreta/.test(c.id) && !c.id.endsWith('-lejos'));
 	}
+	poner('glicinas', PASO.x, PASO.y, TERRAZA, G, 1, true);
 	poner('arco', ARCO.x, ARCO.y, TERRAZA, 0, 1, true);
 	for (const [k, id] of ['espada', 'ballesta', 'baculo'].entries()) poner(id, 41.8 + k * 0.82, 9.35, TERRAZA + 0.08);
 	for (const [x, y, n] of PENAS) poner(`pena-${n}`, x + 0.5, y + 0.5, TERRAZA);
@@ -36,7 +38,7 @@ export function colocar(pueblo) {
 	}
 	// Cercas en los bordes altos, donde se camina cerca.
 	for (const [x, y, lado] of pueblo.cantos) {
-		if (x < 1 || y < 3 || x > 66 || nivel(x, y) === HONDO) continue;
+		if (x < 1 || y < 3 || (x > 66 && x < 81) || nivel(x, y) === HONDO) continue;
 		const h = nivel(x, y);
 		if (lado === 's') poner('cerca', x + 0.5, y + 0.78, h);
 		else if (lado === 'e') poner('cerca', x + 0.78, y + 0.5, h, G);
@@ -51,10 +53,11 @@ export function colocar(pueblo) {
 			const py = y + 0.2 + azar(x, y, 73) * 0.6;
 			const h = nivel(x, y);
 			if (c === 'pasto' && suelo(px, py) === 'pasto') {
-				if (r < 0.16) poner('mata', px, py, h, azar(x, y, 74) * 3, 0.9 + azar(x, y, 75) * 0.5);
+				if (enFlores(px, py) && r < 0.72) poner(['flor-violeta', 'flor-rosa', 'flor-violeta', 'flor-amarilla'][Math.floor(azar(x >> 1, y >> 1, 77) * 4)], px, py, h, azar(x, y, 74) * 6, 1.1 + azar(x, y, 75) * 0.5);
+				else if (r < 0.16) poner('mata', px, py, h, azar(x, y, 74) * 3, 0.9 + azar(x, y, 75) * 0.5);
 				else if (r < 0.25) poner(['flor-rosa', 'flor-amarilla', 'flor-violeta'][Math.floor(azar(x >> 2, y >> 2, 76) * 3)], px, py, h, azar(x, y, 74) * 6, 1 + azar(x, y, 75) * 0.4);
 				else if (r < 0.263 && pueblo.mapa.bloqueada(x, y) === false && x > 1 && x < W - 2) poner('arbusto', px, py, h, azar(x, y, 74) * 6, 0.62 + azar(x, y, 75) * 0.2);
-			} else if (c === 'arena' && r < 0.2 && Math.abs(y - 40.5) > 3 && Math.abs(y - 59.5) > 3) poner('juncos', px, py, h, azar(x, y, 74) * 6, 0.8 + azar(x, y, 75) * 0.4);
+			} else if (c === 'arena' && r < 0.2 && (x > 80 || (Math.abs(y - 40.5) > 3 && Math.abs(y - 59.5) > 3))) poner('juncos', px, py, h, azar(x, y, 74) * 6, 0.8 + azar(x, y, 75) * 0.4);
 			else if (c === 'estanque' && r < 0.3) poner('nenufar', px, py, h - AGUA + 0.02, azar(x, y, 74) * 6, 0.8 + azar(x, y, 75) * 0.4);
 			else if (c === 'rio' && r < 0.035 && Math.abs(px - rio(py)) > 1.7) poner('roca', px, py, h - AGUA - 0.18, azar(x, y, 74) * 6, 0.6 + azar(x, y, 75) * 0.35);
 		}

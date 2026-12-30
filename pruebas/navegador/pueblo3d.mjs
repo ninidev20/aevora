@@ -217,6 +217,54 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 		await foto(p, `${nombre}-sendero`);
 	}
 
+	/** De la fuente al claro: se cruza el arco de glicinas caminando, y se practican los pasos. */
+	async function probarClaro() {
+		await saltar(76, 14);
+		await p.waitForTimeout(700);
+		await foto(p, `${nombre}-glicinas`);
+		await f.evaluate(() => window.muestra.caminarA([84, 14]));
+		await quieto();
+		await p.waitForTimeout(500);
+		prueba('al cruzar el arco cambian el nombre y el mapa', /fuente al claro/.test(await f.textContent('header')));
+		for (const [n, x, y] of [['fuente', 90, 18], ['forja', 92, 7], ['arroyo', 104, 14], ['poza', 96, 29], ['flores', 119, 32]]) {
+			await saltar(x, y);
+			await p.waitForTimeout(1300);
+			await foto(p, `${nombre}-${n}`);
+		}
+		await saltar(122, 18);
+		await p.waitForTimeout(1300);
+		await dentro('claro');
+		await foto(p, `${nombre}-runas`);
+		await boton('Practicar pasos');
+		await p.waitForTimeout(400);
+		await foto(p, `${nombre}-pasos`);
+		if (movil) {
+			const q = await f.evaluate(() => window.muestra.pantallaDe(122.5, 16.5));
+			await tocar(q.x, q.y);
+		} else {
+			await p.keyboard.press('KeyW');
+			await p.waitForTimeout(100);
+			await quieto();
+			await p.keyboard.press('ArrowUp');
+		}
+		await p.waitForTimeout(100);
+		await quieto();
+		prueba('dar pasos los gasta', String(await donde()) === '122,16' && (await f.evaluate(() => window.muestra.pasos.vista.pasos)) === 2, `${await donde()} ${await f.evaluate(() => window.muestra.pasos.vista.pasos)}`);
+		await boton('Otro turno');
+		prueba('otro turno devuelve los cuatro pasos', /Turno 2 · quedan 4/.test(await f.textContent('#pasos')));
+		await boton('Salir');
+		const m = await f.evaluate(() => { const r = document.querySelector('.mini').getBoundingClientRect(); return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.5 }; });
+		await tocar(m.x, m.y);
+		await p.waitForTimeout(300);
+		prueba('el mapa de esta zona también hace caminar', await f.evaluate(() => (window.muestra.yo.destino?.[0] ?? 0) > 84));
+		await f.evaluate(() => window.muestra.yo.detener());
+		await f.click('[aria-label="Pasar al ocaso"]');
+		await saltar(122, 18);
+		await p.waitForTimeout(1200);
+		await foto(p, `${nombre}-runas-ocaso`);
+		await f.click('[aria-label="Pasar al día"]');
+	}
+
 	const nitido = await f.evaluate((d) => { const q = document.querySelector('#pueblo'); return (q.getBoundingClientRect().width * d) / q.width; }, dpr);
 	prueba('cada píxel del arte mide un número entero', Math.abs(nitido - Math.round(nitido)) < 0.001, String(nitido));
 	await dentro('ir a');
@@ -300,6 +348,7 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 			await p.waitForTimeout(1300);
 			await foto(p, `${nombre}-${n}`);
 		}
+		await probarClaro();
 		await f.click('[aria-label="Pasar al ocaso"]');
 		await saltar(36, 40);
 		await p.waitForTimeout(1200);
@@ -314,6 +363,7 @@ for (const [nombre, w, h, dpr, ruta] of CASOS.filter((k) => !solo || k[0] === so
 	}
 	if (nombre === '320') {
 		await probarPelea();
+		await probarClaro();
 		await f.click('nav button:has-text("Ir a")');
 		await boton('Más lugares');
 		await dentro('más lugares');

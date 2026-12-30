@@ -401,7 +401,7 @@ export const RINCONES: readonly { id: string; nombre: string; tile: [number, num
 /** Hasta dónde llega el bosque dentro del mapa; por ahí no se pasa. */
 function enBosque(x: number, y: number): boolean {
 	const m = (ruido(x / 3, y / 3, 21) - 0.5) * 2;
-	if (x > 70 && x < 84 && Math.abs(y + 0.5 - PASO.y) < 2.4) return false;
+	if (x > 70 && x < 84 && Math.abs(y + 0.5 - PASO.y) < 2.9) return false;
 	if (x >= PUEBLO) return bosqueClaro(x, y, m);
 	if (Math.abs(x + 0.5 - 38.5) < 4 && y > 60) return y > 71;
 	if (Math.abs(x + 0.5 - 41) < 4 && y < 8) return y < 2;
@@ -497,6 +497,7 @@ export function crearPueblo(): Pueblo {
 	mas.forEach(bloquear);
 	// El bosque que rodea el pueblo.
 	const fondo: Cosa[] = [];
+	const grandes = COSAS.filter((c) => /casa|forja/.test(c.id));
 	for (let y = -17; y < H + 13; y += 2.3)
 		for (let x = -15; x < W + 15; x += 2.3) {
 			const px = x + azar(x * 10, y * 10, 41) * 1.5;
@@ -506,6 +507,10 @@ export function crearPueblo(): Pueblo {
 			const dentro = px > 0 && py > 0 && px < W && py < H;
 			if (dentro && !enBosque(cx, cy)) continue;
 			if (Math.abs(px - rio(py)) < 4.4 || Math.abs(px - 38.5) < 3.4 && py > 40 || Math.abs(px - 41) < 2.8 && py < 10) continue;
+			// Delante del arco de glicinas no se planta nada alto: se ve por dónde se pasa.
+			if (px > 71 && px < 87 && py > 15 && py < 21.5) continue;
+			// Al este ninguna copa se mete en una casa o en la forja.
+			if (px > PUEBLO && !lejosDe(px, py, 2, grandes)) continue;
 			const especie = ['pino', 'roble', 'pino', 'pino', 'otono', 'roble', 'pino', 'roble', 'pino', 'cerezo', 'roble', 'pino'][Math.floor(azar(cx, cy, 43) * 12)];
 			fondo.push({ ...cosa(especie, px, py, azar(cx, cy, 44) * 6, 1 + azar(cx, cy, 45) * 0.45), id: `${especie}-lejos`, w: 0, d: 0 });
 		}
