@@ -4,7 +4,7 @@
 // Sin pantalla ni three.js: aquí solo se decide qué hay en cada casilla y por dónde se camina.
 import { Mapa, type Ancla, type DatosMundo } from '../nucleo/mapa';
 
-import { AGUA, aTramo, azar, HONDO, ruido, TERRAZA } from './base';
+import { AGUA, azar, enTramos, HONDO, ruido, TERRAZA } from './base';
 import { bosqueClaro, CENTRO, COSAS_CLARO, enPrado, nivelClaro, PASO, PRADO, RINCONES_CLARO, sueloClaro } from './claro';
 export { AGUA, azar, HONDO, ruido, TERRAZA };
 
@@ -154,7 +154,17 @@ const SENDEROS = [
 ] as const;
 
 /** Qué suelo se ve en un punto (continuo). Es solo dibujo. */
+const enCalle = enTramos(CALLES);
+const enSendero = enTramos(SENDEROS);
+/** Lo ya mirado en el centro de cada casilla: el mapa, el terreno y las hierbas preguntan lo mismo. */
+const vistos: (Clase | undefined)[] = [];
 export function suelo(x: number, y: number): Clase {
+	const cx = Math.floor(x);
+	const cy = Math.floor(y);
+	if (x - cx !== 0.5 || y - cy !== 0.5) return mirarSuelo(x, y);
+	return (vistos[(cy + 64) * 512 + cx + 64] ??= mirarSuelo(x, y));
+}
+function mirarSuelo(x: number, y: number): Clase {
 	const cx = Math.floor(x);
 	const cy = Math.floor(y);
 	if (x >= PUEBLO) return escaleraEn(cx, cy) ? 'escalera' : sueloClaro(x, y);
@@ -166,8 +176,8 @@ export function suelo(x: number, y: number): Clase {
 	const m = (ruido(x * 1.3, y * 1.3, 7) - 0.5) * 0.5;
 	const p = ((x - PLAZA.x) / PLAZA.rx) ** 2 + ((y - PLAZA.y) / PLAZA.ry) ** 2;
 	if (p < 1) return 'losa';
-	for (const [ax, ay, bx, by, r] of CALLES) if (aTramo(x, y, ax, ay, bx, by) < r) return 'losa';
-	for (const [ax, ay, bx, by, r] of SENDEROS) if (aTramo(x, y, ax, ay, bx, by) < r + m) return 'tierra';
+	if (enCalle(x, y)) return 'losa';
+	if (enSendero(x, y, m)) return 'tierra';
 	const d = Math.abs(x - rio(y)) - MEDIO_RIO;
 	if (d < 0.9 + m && nivel(cx, cy) === 0) return 'arena';
 	if (((x - 68.5) / 4.6) ** 2 + ((y - 53.5) / 3.6) ** 2 < 1 + m * 0.4) return 'arena';

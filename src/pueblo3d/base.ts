@@ -27,5 +27,27 @@ export function aTramo(x: number, y: number, ax: number, ay: number, bx: number,
 	const dx = bx - ax;
 	const dy = by - ay;
 	const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-	return Math.hypot(x - ax - dx * t, y - ay - dy * t);
+	// Raíz a mano: `Math.hypot` es mucho más lenta y esto se llama cientos de miles de veces al abrir.
+	const px = x - ax - dx * t;
+	const py = y - ay - dy * t;
+	return Math.sqrt(px * px + py * py);
+}
+
+type Tramo = readonly [ax: number, ay: number, bx: number, by: number, radio: number];
+/** ¿Pasa por aquí alguno de estos caminos? Descarta primero por caja: se pregunta cientos de miles de veces al abrir. */
+export function enTramos(lista: readonly Tramo[]): (x: number, y: number, mas?: number) => boolean {
+	const d = new Float64Array(lista.length * 9);
+	lista.forEach(([ax, ay, bx, by, r], i) => d.set([ax, ay, bx - ax, by - ay, r, Math.min(ax, bx) - r, Math.max(ax, bx) + r, Math.min(ay, by) - r, Math.max(ay, by) + r], i * 9));
+	return (x, y, mas = 0) => {
+		for (let i = 0; i < d.length; i += 9) {
+			if (x < d[i + 5] - mas || x > d[i + 6] + mas || y < d[i + 7] - mas || y > d[i + 8] + mas) continue;
+			const [dx, dy] = [d[i + 2], d[i + 3]];
+			const [px, py] = [x - d[i], y - d[i + 1]];
+			const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
+			const [qx, qy] = [px - dx * t, py - dy * t];
+			const r = d[i + 4] + mas;
+			if (r > 0 && qx * qx + qy * qy < r * r) return true;
+		}
+		return false;
+	};
 }

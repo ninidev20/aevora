@@ -1,7 +1,7 @@
 // «De la fuente al claro», replanteada para 3D al este del barrio alto. El agua de la fuente cruza
 // la plaza, cae por el borde y el arroyo guía hasta el claro de las runas. Trazado: propuesta de
 // Klarihel a partir de la zona de Arais (plaza alta, forja, escalera, arroyo, puente y claro).
-import { aTramo, ruido, TERRAZA } from './base';
+import { aTramo, enTramos, ruido, TERRAZA } from './base';
 
 /** El paso entre el pueblo y esta zona, bajo el arco de glicinas. */
 export const PASO = { x: 79.4, y: 14.4 };
@@ -41,6 +41,7 @@ const SENDEROS = [
 	[119, 31, 120.4, 36, 1.2]
 ] as const;
 
+const enSendero = enTramos(SENDEROS);
 export function sueloClaro(x: number, y: number): 'pasto' | 'tierra' | 'losa' | 'arena' | 'arroyo' | 'desague' {
 	const cx = Math.floor(x);
 	const cy = Math.floor(y);
@@ -56,7 +57,7 @@ export function sueloClaro(x: number, y: number): 'pasto' | 'tierra' | 'losa' | 
 	// Un anillo de losas y ocho rayos gastados: el dibujo que une las runas.
 	if (r < 1.7 || (r > 4.6 && r < 5.5)) return 'losa';
 	if (r < 4.6 && Math.abs(Math.sin(Math.atan2(y - CENTRO.y, x - CENTRO.x) * 4 + 0.4)) * r < 1.1) return 'tierra';
-	for (const [ax, ay, bx, by, a] of SENDEROS) if (aTramo(x, y, ax, ay, bx, by) < a + m) return 'tierra';
+	if (enSendero(x, y, m)) return 'tierra';
 	if (d < 0.8 + m) return 'arena';
 	return 'pasto';
 }

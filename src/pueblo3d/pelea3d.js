@@ -16,8 +16,8 @@ const ang = (a) => Math.atan2(sin(a), cos(a));
 const CUERPO = {
 	persona: { radio: 0.44, alto: 2, marca: 1.15, vuelo: 0, brinco: 0, trozos: [0xfff6e0, 0xffd23f, 0xff9a4d] },
 	piedra: { radio: 0.72, alto: 1.9, marca: 1.5, vuelo: 0, brinco: 0.16, trozos: [0x96909a, 0xada5ab, 0x7d7685, 0x8fe9ff, 0x55c7ea, 0xe6fbff] },
-	tortuga: { radio: 0.52, alto: 1.35, marca: 1.15, vuelo: 0, brinco: 0.09, trozos: [0x92bd44, 0x7aad46, 0xa9cf52, 0x9a5a44] },
-	polilla: { radio: 0.4, alto: 1.95, marca: 1.05, vuelo: 0.5, brinco: 0.12, trozos: [0xf7ead0, 0xffe6af, 0x92bd44, 0xffb521] }
+	tortuga: { radio: 0.56, alto: 1.5, marca: 1.25, vuelo: 0, brinco: 0.09, trozos: [0x92bd44, 0x7aad46, 0xa9cf52, 0x9a5a44] },
+	polilla: { radio: 0.4, alto: 2.15, marca: 1.1, vuelo: 0.5, brinco: 0.12, trozos: [0xf7ead0, 0xffe6af, 0x92bd44, 0xffb521] }
 };
 
 export function crearPelea3d(escena, { material, destello }) {

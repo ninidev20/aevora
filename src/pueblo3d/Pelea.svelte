@@ -31,7 +31,7 @@
 		if (!mio) return '';
 		if (v.girando) return 'Así te van a encontrar en su turno. Por la espalda duele más.';
 		if (v.aviso) return v.aviso;
-		if (elegida) return v.previas.length > 1 ? `${elegida.texto} Toca a otra para cambiar de blanco.` : elegida.texto;
+		if (elegida) return v.previas.length > 1 ? 'Toca a otra criatura para cambiar de blanco.' : elegida.texto;
 		const t = rival.intento;
 		if (t?.tipo === 'lluvia') return `Conjura con ${t.piezas.length} ${t.piezas.length === 1 ? 'cristal' : 'cristales'}. ${t.faltan === 2 ? 'Cae en dos turnos' : 'Cae al terminar tu turno'}. Cada golpe rompe uno y salva su franja.`;
 		if (t?.tipo === 'rodar') return 'Va a rodar por la línea roja. Si choca con una roca, se aturde.';
@@ -53,8 +53,9 @@
 		const mover = () => {
 			id = requestAnimationFrame(mover);
 			const l = [...caja.children].map((el) => ({ el: el as HTMLElement, q: combate.sobre((el as HTMLElement).dataset.id!) })).filter((a) => a.q);
-			// De abajo hacia arriba: la de atrás sube lo justo para que se lean las dos.
-			l.sort((a, b) => b.q!.y - a.q!.y);
+			// De abajo hacia arriba: la de atrás sube lo justo para que se lean las dos. La que lleva la cuenta va al final.
+			const alta = (a: { el: HTMLElement }) => Number(a.el.classList.contains('blanco'));
+			l.sort((a, b) => alta(a) - alta(b) || b.q!.y - a.q!.y);
 			const puestas: { x: number; y: number; w: number; h: number }[] = [];
 			for (const { el, q } of l) {
 				const [w, h] = [el.offsetWidth, el.offsetHeight];
@@ -101,7 +102,7 @@
 			<span class="estados">{#each rival.estados as s (s.id)}<small class={{ mala: s.id === 'furia' }}>{ESTADOS[s.id]}</small>{:else}<small class="nada">Ver ficha</small>{/each}</span>
 		</button>
 	{/if}
-	{#if v.p.seres.length > 2}
+	{#if v.p.seres.length > 2 && !v.fin}
 		<ol class="turnos" aria-label="Orden de turnos">
 			{#each turnos as s, i (s.id)}
 				<li>
@@ -203,6 +204,9 @@
 	}
 	.marcador .turnos {
 		grid-column: 1 / -1;
+		margin: 0;
+		padding: 0;
+		list-style: none;
 		display: flex;
 		justify-content: center;
 		gap: 5px;
@@ -391,7 +395,7 @@
 	}
 	.letrero {
 		position: absolute;
-		top: max(118px, 15%);
+		top: max(124px, 17%);
 		left: 0;
 		right: 0;
 		margin: 0;

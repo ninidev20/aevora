@@ -705,10 +705,10 @@ function alaPolilla(s) {
 	hoja(0.62, 0.5, 0.82, 0.52, -0.35, C.hoja);
 }
 export function tortugaMusgo() {
-	return articulado([['cuerpo', armar(tortuga).children, [0, 0, 0]], ['cabeza', armar(cabezaTortuga).children, [0, 0.5, 0.5]]], 0.62 * K);
+	return articulado([['cuerpo', armar(tortuga).children, [0, 0, 0]], ['cabeza', armar(cabezaTortuga).children, [0, 0.5, 0.5]]], 0.72 * K);
 }
 export function polillaHojas() {
-	return articulado([['cuerpo', armar(polilla).children, [0, 0, 0]], ['ala0', armar(() => alaPolilla(-1)).children, [-0.24, 0.9, -0.2]], ['ala1', armar(() => alaPolilla(1)).children, [0.24, 0.9, -0.2]]], 0.6 * K);
+	return articulado([['cuerpo', armar(polilla).children, [0, 0, 0]], ['ala0', armar(() => alaPolilla(-1)).children, [-0.24, 0.9, -0.2]], ['ala1', armar(() => alaPolilla(1)).children, [0.24, 0.9, -0.2]]], 0.7 * K);
 }
 export function molino() {
 	const l = [...make(2, 2).children];
